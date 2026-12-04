@@ -1,0 +1,122 @@
+"""Browser E2E with deterministic HTTP fixtures; live database QA is separate."""
+import json
+import os
+import unittest
+from http.server import ThreadingHTTPServer, SimpleHTTPRequestHandler
+from threading import Thread
+from concurrent.futures import ThreadPoolExecutor
+from urllib.request import urlopen
+from playwright.sync_api import sync_playwright
+
+class Smoke(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        cls.server=ThreadingHTTPServer(("127.0.0.1",0),SimpleHTTPRequestHandler)
+        Thread(target=cls.server.serve_forever,daemon=True).start()
+        cls.url=f"http://127.0.0.1:{cls.server.server_port}"
+        cls.pw=sync_playwright().start()
+        cls.browser=cls.pw.chromium.launch(headless=True,args=["--no-sandbox"])
+
+    @classmethod
+    def tearDownClass(cls):
+        cls.browser.close()
+        cls.pw.stop()
+        cls.server.shutdown()
+        cls.server.server_close()
+
+    def setup_page(self,role=None,width=390):
+        context=self.browser.new_context(viewport={"width":width,"height":844},service_workers="block")
+        self.addCleanup(context.close)
+        page=context.new_page()
+        errors=[]
+        page.on("pageerror",lambda e: errors.append(str(e)))
+        self.addCleanup(lambda: self.assertEqual(errors,[]))
+        self.session={"access_token":"fixture-token","refresh_token":"fixture-refresh","expires_at":4102444800,"user":{"id":"00000000-0000-0000-0000-000000000001","app_metadata":{"role":role or "customer"}}}
+        state={"bookings":[],"operations":[]}
+        def route(r):
+            url=r.request.url
+            method=r.request.method
+            headers={"Access-Control-Allow-Origin":"*","Access-Control-Allow-Headers":"*","Access-Control-Allow-Methods":"GET,POST,OPTIONS","Content-Type":"application/json"}
+            if method=="OPTIONS":
+                r.fulfill(status=200,headers=headers,body="")
+                return
+            payload=[]
+            if "/auth/v1/token" in url: payload=self.session
+            elif "/rpc/homehelp_operation" in url:
+                state["operations"].append(r.request.post_data_json)
+                payload={"ok":True}
+            elif "/rest/v1/services" in url:
+                payload=[{"slug":"hourly-help","name":"Hourly house help","category":"Home care","hourly_rate_paise":12000},{"slug":"bathroom","name":"Bathroom cleaning","category":"Cleaning","hourly_rate_paise":15000}]
+            elif "/rest/v1/zones" in url: payload=[{"id":"z1","city":"QA City","pincode":"999998","enabled":True}]
+            elif "/rest/v1/bookings" in url:
+                if method=="POST":
+                    body=r.request.post_data_json
+                    state["bookings"].append(dict(body,id="b1",status="requested",total_paise=12000))
+                payload=state["bookings"]
+            elif "/rest/v1/worker_applications" in url and role in ("admin","super_admin","professional"):
+                payload=[{"id":"w1","full_name":"QA Professional","city":"QA City","skills":"Household help","status":"approved" if role=="professional" else "pending","verified_skills":[]}]
+            r.fulfill(status=200,headers=headers,body=json.dumps(payload))
+        context.route("https://sapwfzxaflwpxliwixxn.supabase.co/**",route)
+        if role:
+            context.add_init_script("sessionStorage.setItem('homehelp-session',"+json.dumps(json.dumps(self.session))+")")
+        return page,state
+
+    def test_mobile_service_pages(self):
+        page,_=self.setup_page()
+        page.goto(self.url)
+        page.locator(".services-grid .service").first.wait_for()
+        self.assertEqual(page.locator(".services-grid .service").count(),20)
+        self.assertTrue(page.evaluate("document.documentElement.scrollWidth <= innerWidth + 1"))
+        links=page.locator(".services-grid .service").evaluate_all("(els)=>els.map(e=>e.href)")
+        for link in links:
+            page.goto(link)
+            page.locator("#add").wait_for()
+            self.assertTrue(page.evaluate("document.documentElement.scrollWidth <= innerWidth + 1"),link)
+
+    def test_customer_cart_checkout(self):
+        page,state=self.setup_page()
+        page.goto(self.url+"/services/hourly-help/")
+        page.locator("#add").click()
+        page.wait_for_url("**/cart/")
+        page.get_by_text("Continue to checkout").click()
+        page.locator("#login").wait_for()
+        page.locator("#login input[name=email]").fill("qa@example.test")
+        page.locator("#login input[name=password]").fill("fixture-password")
+        page.locator("#login button[value=login]").click()
+        page.locator("#login").wait_for(state="detached")
+        page.locator("#booking select[name=zone_id]").select_option("z1")
+        page.locator("#booking textarea[name=address]").fill("Fictional QA test address")
+        page.on("dialog",lambda d:d.accept())
+        page.locator("#submit").click()
+        page.wait_for_url("**/account/?received=*")
+        page.get_by_text("Track request").wait_for()
+        self.assertEqual(len(state["bookings"]),1)
+        self.assertEqual(state["bookings"][0]["service_slug"],"hourly-help")
+
+    def test_role_controls(self):
+        page,state=self.setup_page("admin",1280)
+        page.goto(self.url+"/admin/")
+        page.locator("[data-verified-skill][value=hourly-help]").check()
+        page.locator("[data-op=approve_worker]").click()
+        page.wait_for_timeout(300)
+        self.assertTrue(any(x["action"]=="approve_worker" and x["payload"]["skills"]==["hourly-help"] for x in state["operations"]))
+        page.goto(self.url+"/super-admin/")
+        page.get_by_text("Required permission not available.").wait_for()
+        page2,_=self.setup_page("super_admin",1280)
+        page2.goto(self.url+"/super-admin/")
+        page2.locator("#rate-form").wait_for()
+        page2.locator("#zone-form").wait_for()
+        page3,_=self.setup_page("professional")
+        page3.goto(self.url+"/worker/")
+        page3.locator("#slot-form").wait_for()
+
+    def test_local_static_burst(self):
+        paths=["/","/services/","/assets/style.css","/src/app.js"]*25
+        def load(path):
+            with urlopen(self.url+path,timeout=10) as r:
+                return r.status,len(r.read())
+        with ThreadPoolExecutor(max_workers=8) as pool:
+            result=list(pool.map(load,paths))
+        self.assertTrue(all(status==200 and size>0 for status,size in result))
+
+if __name__=="__main__": unittest.main()
