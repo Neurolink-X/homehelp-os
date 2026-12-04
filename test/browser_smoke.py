@@ -112,6 +112,21 @@ class Smoke(unittest.TestCase):
         page3.goto(self.url+"/worker/")
         page3.locator("#slot-form").wait_for()
 
+    def test_locality_prices_on_service_pages(self):
+        page,_=self.setup_page()
+        page.goto(self.url+"/services/")
+        page.locator("#locality-pin").fill("999998")
+        page.locator("#locality-check button").click()
+        page.locator("[data-service-price=bathroom]").get_by_text("₹150.00").wait_for()
+        page.locator('a.service[href="/services/bathroom/"]').click()
+        page.locator("#detail-price").get_by_text("₹150.00",exact=False).wait_for()
+        page.locator("#add").click()
+        page.wait_for_url("**/cart/")
+        page.locator("#cart-total").get_by_text("₹150.00",exact=False).wait_for()
+        page.get_by_text("Continue to checkout").click()
+        page.locator("#price").get_by_text("₹150.00").wait_for()
+        self.assertTrue(page.locator("#submit").is_disabled())
+
     def test_local_static_burst(self):
         paths=["/","/services/","/assets/style.css","/src/app.js"]*25
         def load(path):

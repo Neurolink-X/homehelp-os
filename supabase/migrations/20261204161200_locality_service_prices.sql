@@ -27,7 +27,7 @@ begin
  if not exists(select 1 from public.services where slug=new.service_slug and active) then raise exception 'Service unavailable'; end if;
  select price_paise into rate from public.service_prices where zone_id=new.zone_id and service_slug=new.service_slug and minutes=new.minutes and enabled;
  if rate is null then raise exception 'Price not configured for this locality and duration'; end if;
- if new.expected_price_paise is not null and new.expected_price_paise<>rate then raise exception 'Price changed; review your updated quote'; end if;
+ if new.expected_price_paise is distinct from rate then raise exception 'Price changed; review your updated quote'; end if;
  if new.starts_at < now()-interval '5 minutes' then raise exception 'Choose a future booking time'; end if;
  new.total_paise:=rate; return new;
 end; $$;
