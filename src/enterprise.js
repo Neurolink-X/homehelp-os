@@ -24,7 +24,7 @@ export function mountEnterprise(el,role,refreshLegacy,scopes=[]){
   if(node.id==='workforce-content')section='supply';
   else if(node.classList.contains('steps')){node.remove();continue;}
   else if(node.tagName==='H2'){section=({'Worker approvals':'workers','Booking queue':'legacy-bookings','Support tickets':'support','Locality demand':'supply','Locality pricing management':'pricing','Manage service zones':'zones','Recent audit trail':'audit'})[node.textContent]||section;}
-  if(!legacy.has(section)){const wrap=document.createElement('section');wrap.hidden=true;legacy.set(section,wrap);}
+  if(!legacy.has(section)){const wrap=document.createElement('section');wrap.hidden=true;wrap.dataset.legacyTab=section;legacy.set(section,wrap);}
   legacy.get(section).append(node);
  }
  const globalStatus=el.querySelector('#status');if(globalStatus)globalStatus.remove();

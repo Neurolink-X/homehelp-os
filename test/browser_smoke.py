@@ -248,11 +248,20 @@ class Smoke(unittest.TestCase):
             tabs=page.locator("[data-tab]").evaluate_all("(els)=>els.map(e=>e.dataset.tab)")
             for tab in tabs:
                 page.locator('[data-tab="'+tab+'"]').click()
-                page.locator("#ops-view").wait_for()
+                page.locator('[data-tab="'+tab+'"][aria-current="true"]').wait_for()
+                if tab in ("workers","supply","support","pricing","zones","audit"):
+                    panel=page.locator('[data-legacy-tab="'+tab+'"]')
+                    panel.wait_for()
+                    self.assertTrue(panel.inner_text().strip(),(width,tab))
+                else:
+                    page.locator("#ops-view").wait_for()
+                    page.locator("#ops-view > p[role=status]").wait_for(state="detached")
+                    self.assertNotIn("Unable to load this module",page.locator("#ops-view").inner_text(),(width,tab))
                 self.assertTrue(page.evaluate("document.documentElement.scrollWidth <= innerWidth + 1"),(width,tab))
-            page.goto(self.url+"/worker/")
-            page.locator("main .wrap").wait_for()
-            self.assertTrue(page.evaluate("document.documentElement.scrollWidth <= innerWidth + 1"),width)
+            worker,_=self.setup_page("professional",width)
+            worker.goto(self.url+"/worker/")
+            worker.locator("#slot-form").wait_for()
+            self.assertTrue(worker.evaluate("document.documentElement.scrollWidth <= innerWidth + 1"),width)
 
     def test_original_service_images(self):
         page,_=self.setup_page()
