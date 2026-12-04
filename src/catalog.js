@@ -46,7 +46,7 @@ export const catalog = [
   },
   {
     "slug": "wardrobe",
-    "name": "Wardrobe cleaning",
+    "name": "Complete wardrobe cleaning",
     "category": "Home care"
   },
   {
@@ -61,7 +61,7 @@ export const catalog = [
   },
   {
     "slug": "window",
-    "name": "Interior window cleaning",
+    "name": "Window cleaning",
     "category": "Cleaning"
   },
   {

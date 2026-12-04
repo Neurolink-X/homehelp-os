@@ -42,11 +42,13 @@ class Smoke(unittest.TestCase):
                 return
             payload=[]
             if "/auth/v1/token" in url: payload=self.session
+            elif "/rpc/homehelp_set_tariff" in url: payload=None
             elif "/rpc/homehelp_operation" in url:
                 state["operations"].append(r.request.post_data_json)
                 payload={"ok":True}
             elif "/rest/v1/services" in url:
                 payload=[{"slug":"hourly-help","name":"Hourly house help","category":"Home care","hourly_rate_paise":12000},{"slug":"bathroom","name":"Bathroom cleaning","category":"Cleaning","hourly_rate_paise":15000}]
+            elif "/rest/v1/service_prices" in url: payload=[{"zone_id":"z1","service_slug":"hourly-help","minutes":60,"price_paise":12000,"enabled":True},{"zone_id":"z1","service_slug":"bathroom","minutes":60,"price_paise":15000,"enabled":True}]
             elif "/rest/v1/zones" in url: payload=[{"id":"z1","city":"QA City","pincode":"999998","enabled":True}]
             elif "/rest/v1/bookings" in url:
                 if method=="POST":
@@ -109,6 +111,37 @@ class Smoke(unittest.TestCase):
         page3,_=self.setup_page("professional")
         page3.goto(self.url+"/worker/")
         page3.locator("#slot-form").wait_for()
+
+    def test_locality_prices_on_service_pages(self):
+        page,_=self.setup_page()
+        page.goto(self.url+"/services/")
+        page.locator("#locality-pin").fill("999998")
+        page.locator("#locality-check button").click()
+        page.locator("[data-service-price=bathroom]").get_by_text("₹150.00").wait_for()
+        page.locator('a.service[href="/services/bathroom/"]').click()
+        page.locator("#detail-price").get_by_text("₹150.00",exact=False).wait_for()
+        page.locator("#add").click()
+        page.wait_for_url("**/cart/")
+        page.locator("#cart-total").get_by_text("₹150.00",exact=False).wait_for()
+        page.get_by_text("Continue to checkout").click()
+        page.locator("#price").get_by_text("₹150.00").wait_for()
+        self.assertTrue(page.locator("#submit").is_disabled())
+
+    def test_original_service_images(self):
+        page,_=self.setup_page()
+        page.goto(self.url)
+        cards=page.locator(".services-grid .service")
+        self.assertEqual(cards.count(),20)
+        for card in cards.all():
+            img=card.locator("img")
+            card.scroll_into_view_if_needed()
+            img.evaluate("(el)=>el.decode()")
+            self.assertTrue(img.evaluate("(el)=>el.naturalWidth>=300 && el.naturalHeight>=240"))
+            self.assertTrue("/assets/services/" in img.get_attribute("src"))
+        self.assertEqual(len(set(cards.locator("img").evaluate_all("(els)=>els.map(e=>e.getAttribute('src'))"))),20)
+        hero=page.locator(".hero-img")
+        hero.evaluate("(el)=>el.decode()")
+        self.assertGreaterEqual(hero.evaluate("(el)=>el.naturalWidth"),300)
 
     def test_local_static_burst(self):
         paths=["/","/services/","/assets/style.css","/src/app.js"]*25

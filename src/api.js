@@ -21,3 +21,7 @@ export async function read(table,query='select=*'){return request('/rest/v1/'+ta
 export async function insert(table,body){if(!session)throw new Error('Please sign in first.');return request('/rest/v1/'+table,{method:'POST',headers:{Prefer:'return=representation'},body:JSON.stringify(body)},await token())}
 
 export async function operation(action,target=null,value=null,payload={}){if(!session)throw new Error('Please sign in first.');return request('/rest/v1/rpc/homehelp_operation',{method:'POST',body:JSON.stringify({action,target,value,payload})},await token());}
+
+export async function saveTariff(body){if(!session)throw new Error('Please sign in first.');return request('/rest/v1/rpc/homehelp_set_tariff',{method:'POST',body:JSON.stringify({p_zone:body.zone_id,p_service:body.service_slug,p_minutes:body.minutes,p_price:body.price_paise,p_enabled:body.enabled})},await token());}
+
+export async function workspace(action,payload={}){if(!session)throw new Error('Please sign in first.');return request('/rest/v1/rpc/homehelp_workspace',{method:'POST',body:JSON.stringify({action,payload})},await token());}
