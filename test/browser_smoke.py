@@ -127,6 +127,22 @@ class Smoke(unittest.TestCase):
         page.locator("#price").get_by_text("₹150.00").wait_for()
         self.assertTrue(page.locator("#submit").is_disabled())
 
+    def test_original_service_images(self):
+        page,_=self.setup_page()
+        page.goto(self.url)
+        cards=page.locator(".services-grid .service")
+        self.assertEqual(cards.count(),20)
+        for card in cards.all():
+            img=card.locator("img")
+            card.scroll_into_view_if_needed()
+            img.evaluate("(el)=>el.decode()")
+            self.assertTrue(img.evaluate("(el)=>el.naturalWidth>=300 && el.naturalHeight>=240"))
+            self.assertTrue("/assets/services/" in img.get_attribute("src"))
+        self.assertEqual(len(set(cards.locator("img").evaluate_all("(els)=>els.map(e=>e.getAttribute('src'))"))),20)
+        hero=page.locator(".hero-img")
+        hero.evaluate("(el)=>el.decode()")
+        self.assertGreaterEqual(hero.evaluate("(el)=>el.naturalWidth"),300)
+
     def test_local_static_burst(self):
         paths=["/","/services/","/assets/style.css","/src/app.js"]*25
         def load(path):

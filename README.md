@@ -32,3 +32,5 @@ Locality PIN selection is available on the homepage, service catalogue and detai
 
 ### Workspace and images
 Workspace RPC migration adds address ownership, customer preferences, manual KYC/practical training gates, basic assessment, recurring pause/resume/skip and compensation ledger. No identity-provider integration or payment settlement. Import original 20 WebP images into assets/services/<service-slug>.webp; existing artwork is retained as fallback until each original image loads. Native crop dimensions ~308×245, not enlarged on detail pages. Full-resolution standalone hero still required. Both pending migrations must be applied before the workspace can be used. No live records have been changed.
+
+All 20 individual original photographs and replacement professional portrait are now committed under assets/services/ and assets/professional.webp, respectively (355,684 bytes total). Service cards and detail pages use direct local paths, lazy card loading and native-size detail rendering. These are ~308×245 native crops, not full-resolution photography; no artificial upscaling or external hotlinks.
