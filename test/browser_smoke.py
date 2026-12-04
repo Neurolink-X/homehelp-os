@@ -45,6 +45,7 @@ class Smoke(unittest.TestCase):
             elif "/rpc/homehelp_enterprise" in url:
                 action=r.request.post_data_json.get("action")
                 if action=="overview": payload={"requested":2,"active":1,"completed":3,"pending_workers":1,"approved_workers":1,"open_tickets":0,"open_incidents":0,"enabled_zones":1}
+                elif action=="health": payload={"database":"reachable","dispatch_job":{"active":True,"last_status":"succeeded"},"failed_runs_24h":0,"old_requests":0,"client_errors_24h":0}
                 elif action=="finance": payload={"gross":15000,"earnings":10000,"expenses":1000,"records":[]}
                 elif action=="coupon_quote": payload={"discount_paise":2000}
                 elif action=="referral_summary": payload={"active":True,"code":"A"*32,"invited":0,"qualified":0,"reward_paise":0,"claimed":False}
@@ -159,6 +160,8 @@ class Smoke(unittest.TestCase):
         page.get_by_text("Waiting requests").wait_for()
         page.locator("[data-tab=finance]").click()
         page.get_by_text("Estimated contribution").wait_for()
+        page.locator("[data-tab=errors]").click()
+        page.get_by_text('Dispatch scheduler').wait_for()
         page.locator("[data-tab=incidents]").click()
         page.locator('[data-form=create_incident]').wait_for()
         page.locator("[data-tab=roles]").click()
