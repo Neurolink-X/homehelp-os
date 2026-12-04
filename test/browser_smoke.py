@@ -49,6 +49,10 @@ class Smoke(unittest.TestCase):
             elif "/rest/v1/services" in url:
                 payload=[{"slug":"hourly-help","name":"Hourly house help","category":"Home care","hourly_rate_paise":12000},{"slug":"bathroom","name":"Bathroom cleaning","category":"Cleaning","hourly_rate_paise":15000}]
             elif "/rest/v1/service_prices" in url: payload=[{"zone_id":"z1","service_slug":"hourly-help","minutes":60,"price_paise":12000,"enabled":True},{"zone_id":"z1","service_slug":"bathroom","minutes":60,"price_paise":15000,"enabled":True}]
+            elif "/rest/v1/customer_addresses" in url and role=="customer":
+                payload=[{"id":"address1","label":"Home","zone_id":"z1","address":"Fictional saved address for QA"}]
+            elif "/rest/v1/customer_preferences" in url and role=="customer":
+                payload=[{"default_address_id":"address1","preferred_mode":"scheduled","preferred_minutes":60}]
             elif "/rest/v1/zones" in url: payload=[{"id":"z1","city":"QA City","pincode":"999998","enabled":True}]
             elif "/rest/v1/bookings" in url:
                 if method=="POST":
@@ -126,6 +130,17 @@ class Smoke(unittest.TestCase):
         page.get_by_text("Continue to checkout").click()
         page.locator("#price").get_by_text("₹150.00").wait_for()
         self.assertTrue(page.locator("#submit").is_disabled())
+
+    def test_saved_checkout_preferences(self):
+        page,_=self.setup_page("customer")
+        page.goto(self.url+"/book/")
+        page.locator("#apply-preferences").click()
+        self.assertEqual(page.locator("#booking-zone").input_value(),"z1")
+        self.assertEqual(page.locator("#booking textarea[name=address]").input_value(),"Fictional saved address for QA")
+        self.assertEqual(page.locator("#mode").input_value(),"scheduled")
+        self.assertEqual(page.locator("#minutes").input_value(),"60")
+        self.assertTrue(page.locator("#time").is_visible())
+        self.assertEqual(page.locator("#price").inner_text(),"₹120.00")
 
     def test_original_service_images(self):
         page,_=self.setup_page()
