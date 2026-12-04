@@ -7,7 +7,7 @@ function save(value){session=value; if(value) sessionStorage.setItem('homehelp-s
 async function request(path,opts={},token){
  const response=await fetch(BASE+path,{...opts,headers:{apikey:KEY,...(token&&token!==KEY?{Authorization:'Bearer '+token}:{}),'Content-Type':'application/json',...(opts.headers||{})},signal:AbortSignal.timeout(12000)});
  const raw=await response.text();let data=null;try{data=raw?JSON.parse(raw):null}catch{}
- if(!response.ok)throw new Error(data?.msg||data?.message||data?.error_description||'Request failed. Please retry.');
+ if(!response.ok){if(!path.includes('/auth/')&&!path.includes('homehelp_enterprise'))reportError('api',response.status);throw new Error(data?.msg||data?.message||data?.error_description||'Request failed. Please retry.');}
  return data;
 }
 export async function auth(email,password,signup=false){
@@ -25,3 +25,8 @@ export async function operation(action,target=null,value=null,payload={}){if(!se
 export async function saveTariff(body){if(!session)throw new Error('Please sign in first.');return request('/rest/v1/rpc/homehelp_set_tariff',{method:'POST',body:JSON.stringify({p_zone:body.zone_id,p_service:body.service_slug,p_minutes:body.minutes,p_price:body.price_paise,p_enabled:body.enabled})},await token());}
 
 export async function workspace(action,payload={}){if(!session)throw new Error('Please sign in first.');return request('/rest/v1/rpc/homehelp_workspace',{method:'POST',body:JSON.stringify({action,payload})},await token());}
+
+export async function enterprise(action,payload={}){if(!session)throw Error('Please sign in first.');return request('/rest/v1/rpc/homehelp_enterprise',{method:'POST',body:JSON.stringify({action,payload})},await token());}
+let lastReport=0;
+export function reportError(kind,status=0){if(!session||Date.now()-lastReport<15000)return;lastReport=Date.now();const part=location.pathname.split('/')[1]||'home';const route=['home','services','book','cart','account','worker','admin','super-admin'].includes(part)?part:'other';enterprise('report_error',{kind,status,route}).catch(()=>{});}
+if(typeof window!=='undefined'){window.addEventListener('error',()=>reportError('runtime'));window.addEventListener('unhandledrejection',()=>reportError('runtime'));}

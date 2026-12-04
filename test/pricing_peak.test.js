@@ -1,0 +1,3 @@
+import test from 'node:test';import assert from 'node:assert/strict';import {effectivePrice} from '../src/pricing.js';
+const r=[{zone_id:'z',service_slug:'hourly-help',start_hour:18,end_hour:22,multiplier_bps:12500,enabled:true}];
+test('IST peak boundaries and locality isolation',()=>{assert.equal(effectivePrice(10000,r,'z','hourly-help','2026-12-04T12:30:00Z'),12500);assert.equal(effectivePrice(10000,r,'z','hourly-help','2026-12-04T16:30:00Z'),10000);assert.equal(effectivePrice(10000,r,'other','hourly-help','2026-12-04T12:30:00Z'),10000);assert.equal(effectivePrice(null,r,'z','hourly-help','2026-12-04T12:30:00Z'),null);});
