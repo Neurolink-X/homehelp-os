@@ -39,3 +39,6 @@ All 20 individual original photographs and replacement professional portrait are
 PR #1 merged; pricing and workspace migrations applied to the dedicated HomeHelp project. Migration filenames match remote history. Transactional QA repeated against the applied schema; fixtures rolled back. All 20 service images plus portrait are present. No production tariffs, zones, worker compensation, or real professional approvals have been seeded. Gateway remains inactive. Browser checks use HTTP fixtures; real authenticated browser E2E and final legal approval are still required.
 
 Checkout now lets customers explicitly apply their saved address, booking mode and supported duration; an unavailable saved area cannot silently replace the current locality. Browser fixture covers this workflow.
+
+## Production release build
+`npm run build` generates an allowlisted `dist/` containing only public routes, static images/styles, runtime ES modules, manifest and service worker. Internal SQL migrations, CI, tests and README remain GitHub-only (the repository itself is public). CI verifies all 20 service routes and WebP signatures and enforces a 1.5 MB total uncompressed public build budget. Deployment still requires verified local coverage and operational prices before bookings can be accepted.
