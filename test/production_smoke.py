@@ -30,12 +30,13 @@ with sync_playwright() as pw:
     for width in (390, 1440):
         for route in routes:
             ctx = browser.new_context(viewport={"width": width, "height": 844 if width == 390 else 960}, service_workers="block", reduced_motion="reduce")
-            ctx.add_init_script(observer)
+            ctx.add_init_script('(' + observer + ')()')
             page = ctx.new_page()
             errors = []
             backend_failures = []
             page.on("pageerror", lambda e: errors.append(str(e)))
             page.on("response", lambda r: backend_failures.append(f"{r.status} {r.url.split('?')[0]}") if r.url.startswith(BACKEND + "/") and r.status >= 400 else None)
+            page.on("requestfailed", lambda r: backend_failures.append(f"network failure {r.url.split('?')[0]}") if r.url.startswith(BACKEND + "/") else None)
             response = page.goto(BASE+route, wait_until="domcontentloaded", timeout=30000)
             assert response and response.status == 200, route
             page.locator("main .wrap").wait_for()
