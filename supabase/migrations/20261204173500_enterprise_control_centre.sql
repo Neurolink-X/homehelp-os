@@ -50,8 +50,11 @@ revoke all on function homehelp_private.qualify_referral() from public,anon,auth
 create trigger qualify_referral after update on public.bookings for each row execute function homehelp_private.qualify_referral();
 
 
+create table homehelp_private.employee_permissions(user_id uuid primary key references auth.users(id), scopes text[] not null check(scopes <@ array['crm','incidents','analytics','finance_read']::text[]), updated_by uuid not null references auth.users(id),updated_at timestamptz not null default now());
+alter table homehelp_private.employee_permissions enable row level security;
+revoke all on homehelp_private.employee_permissions from public,anon,authenticated;
 create function homehelp_private.enterprise(action text,payload jsonb default '{}'::jsonb) returns jsonb language plpgsql security definer set search_path='' as $$
-declare uid uuid:=auth.uid(); r text:=homehelp_private.current_role(); target uuid; v jsonb; q text:=left(coalesce(payload->>'search',''),100); offset_n int:=greatest(0,least(10000,coalesce((payload->>'offset')::int,0))); d date:=coalesce((payload->>'date')::date,(now() at time zone 'Asia/Kolkata')::date); v_slug text; state text; referrer uuid; camp homehelp_private.campaigns%rowtype; 
+declare uid uuid:=auth.uid(); r text:=homehelp_private.current_role(); target uuid; v jsonb; q text:=left(coalesce(payload->>'search',''),100); offset_n int:=greatest(0,least(10000,coalesce((payload->>'offset')::int,0))); d date:=coalesce((payload->>'date')::date,(now() at time zone 'Asia/Kolkata')::date); v_slug text; state text; referrer uuid; camp homehelp_private.campaigns%rowtype; permitted text[]; required_scope text; 
 begin
  if uid is null then raise exception 'Authentication required';end if;
  if action='report_error' then
@@ -77,8 +80,13 @@ begin
  elsif action='inbox' then
   select coalesce(jsonb_agg(to_jsonb(x)),'[]'::jsonb) into v from (select id,title,body,created_at from homehelp_private.notifications where published and audience in ('all',case when r='professional' then 'professional' else 'customer' end) order by created_at desc limit 30)x;return v;
  end if;
- if r not in ('admin','super_admin') then raise exception 'Admin permission required';end if;
- if action in ('finance','finance_report','expense','services','save_service','roles','set_role','peak','set_peak','campaigns','save_campaign','errors','health','notifications','save_notification','publish_notification') and r<>'super_admin' then raise exception 'Super admin permission required';end if;
+ if r='employee' then
+ select scopes into permitted from homehelp_private.employee_permissions where user_id=uid;
+ if action='my_permissions' then return to_jsonb(coalesce(permitted,array[]::text[]));end if;
+ required_scope:=case when action in ('customers','notes','save_note') then 'crm' when action in ('incidents','create_incident','update_incident') then 'incidents' when action in ('analytics','forecast') then 'analytics' when action in ('finance','finance_report') then 'finance_read' else null end;
+ if required_scope is null or not coalesce(required_scope=any(permitted),false) then raise exception 'Employee permission required';end if;
+ elsif r not in ('admin','super_admin') then raise exception 'Admin permission required';end if;
+ if action in ('finance','finance_report','expense','services','save_service','roles','set_role','set_employee','peak','set_peak','campaigns','save_campaign','errors','health','notifications','save_notification','publish_notification') and r<>'super_admin' and not (r='employee' and action in ('finance','finance_report') and required_scope='finance_read') then raise exception 'Super admin permission required';end if;
  target:=nullif(payload->>'id','')::uuid;
  case action
  when 'overview' then
@@ -143,10 +151,16 @@ begin
   update public.services set name=trim(payload->>'name'),category=coalesce(payload->>'category',category),description=coalesce(payload->>'description',''),active=(payload->>'active')::boolean,image_slug=nullif(payload->>'image_slug',''),image_path=nullif(payload->>'image_path','') where services.slug=v_slug and services.slug in ('hourly-help','bathroom','fridge','pack-unpack','utensils','kitchen-prep','dust-wipe','sweep-mop','pre-party','wardrobe','after-party','iron-fold','window','laundry','kitchen-cleaning','balcony','fan','cabinet','plant-care','car-surface');if not found then raise exception 'Supported service not found';end if;
  end if;
  when 'roles' then
- select coalesce(jsonb_agg(to_jsonb(x)),'[]'::jsonb) into v from (select id,email,coalesce(raw_app_meta_data->>'role','customer') as role from auth.users where q='' or email ilike '%'||q||'%' order by created_at desc,id limit 30 offset offset_n)x;return v;
+ select coalesce(jsonb_agg(to_jsonb(x)),'[]'::jsonb) into v from (select u.id,u.email,coalesce(u.raw_app_meta_data->>'role','customer') as role,coalesce(ep.scopes,array[]::text[]) as scopes from auth.users u left join homehelp_private.employee_permissions ep on ep.user_id=u.id where q='' or u.email ilike '%'||q||'%' order by u.created_at desc,u.id limit 30 offset offset_n)x;return v;
+ when 'set_employee' then
+ if target=uid or target is null or jsonb_typeof(payload->'scopes') is distinct from 'array' then raise exception 'Invalid employee permissions';end if;
+ select array(select distinct jsonb_array_elements_text(payload->'scopes')) into permitted;
+ if cardinality(permitted)=0 or not permitted <@ array['crm','incidents','analytics','finance_read']::text[] or array_position(permitted,null) is not null then raise exception 'Select supported scopes';end if;
+ update auth.users set raw_app_meta_data=coalesce(raw_app_meta_data,'{}'::jsonb)||jsonb_build_object('role','employee') where id=target and email_confirmed_at is not null and coalesce(raw_app_meta_data->>'role','customer') in ('customer','employee');if not found then raise exception 'Verified customer or employee required';end if;
+ insert into homehelp_private.employee_permissions(user_id,scopes,updated_by) values(target,permitted,uid) on conflict(user_id) do update set scopes=excluded.scopes,updated_by=excluded.updated_by,updated_at=now();
  when 'set_role' then
  state:=payload->>'role';if state not in ('admin','customer') or target=uid then raise exception 'Role change prohibited';end if;
- update auth.users set raw_app_meta_data=coalesce(raw_app_meta_data,'{}'::jsonb)||jsonb_build_object('role',state) where id=target and email_confirmed_at is not null and coalesce(raw_app_meta_data->>'role','customer') in ('customer','admin');if not found then raise exception 'Verified customer or admin required';end if;
+ update auth.users set raw_app_meta_data=coalesce(raw_app_meta_data,'{}'::jsonb)||jsonb_build_object('role',state) where id=target and email_confirmed_at is not null and coalesce(raw_app_meta_data->>'role','customer') in ('customer','admin','employee') and (state='customer' or coalesce(raw_app_meta_data->>'role','customer')<>'employee');if not found then raise exception 'Verified account required; revoke employee first';end if;delete from homehelp_private.employee_permissions where user_id=target;
  when 'peak' then
  select coalesce(jsonb_agg(to_jsonb(x)),'[]'::jsonb) into v from (select p.*,z.city,z.pincode from public.peak_prices p join public.zones z on z.id=p.zone_id order by z.city,p.service_slug limit 100)x;return v;
  when 'set_peak' then

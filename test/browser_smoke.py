@@ -46,6 +46,7 @@ class Smoke(unittest.TestCase):
                 action=r.request.post_data_json.get("action")
                 if action=="overview": payload={"requested":2,"active":1,"completed":3,"pending_workers":1,"approved_workers":1,"open_tickets":0,"open_incidents":0,"enabled_zones":1}
                 elif action=="health": payload={"database":"reachable","dispatch_job":{"active":True,"last_status":"succeeded"},"failed_runs_24h":0,"old_requests":0,"client_errors_24h":0}
+                elif action=="my_permissions": payload=["finance_read"]
                 elif action=="finance_report": payload=[{"report_date":"2026-12-04","visits":1,"gross":15000,"earnings":10000,"expenses":1000,"referral_rewards":0,"contribution":4000}]
                 elif action=="finance": payload={"gross":15000,"earnings":10000,"expenses":1000,"records":[]}
                 elif action=="coupon_quote": payload={"discount_paise":2000}
@@ -210,6 +211,15 @@ class Smoke(unittest.TestCase):
         page.locator("[data-tab=finance]").click()
         page.locator('[data-form=finance_report] button').click()
         page.locator("#finance-report").get_by_text("Export financial CSV").wait_for()
+
+    def test_scoped_employee(self):
+        page,_=self.setup_page("employee",390)
+        page.goto(self.url+"/admin/")
+        page.get_by_text("Estimated contribution").wait_for()
+        self.assertEqual(page.locator("[data-tab=roles]").count(),0)
+        self.assertEqual(page.locator("[data-tab=customers]").count(),0)
+        self.assertEqual(page.locator("[data-form=expense]").count(),0)
+        self.assertEqual(page.locator("[data-tab=finance]").count(),1)
 
     def test_original_service_images(self):
         page,_=self.setup_page()
