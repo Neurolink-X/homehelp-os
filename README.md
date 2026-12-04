@@ -65,3 +65,6 @@ Responsive release: responsive layouts, interactive four-stage mobile booking gu
 Customer review comments remain private until the customer consents to anonymous publication and a super admin approves the exact comment. The publication RPC validates booking ownership and completed status; the public table contains no customer name, email, address or user ID. Customers may withdraw publication consent. No testimonials are seeded.
 
 Private workspace links are available from the signed-in account only. Customer publication consent and withdrawal are accessible from completed bookings. Browser regression includes static service detail routes at 320, 390, 768, 1024 and 1440 CSS pixels, plus super-admin tab widths. Production build injects the backend preconnect hint on all HTML pages.
+
+### Migration ledger synchronization
+Migration filenames match the actual Supabase-applied versions, including enterprise controls (20261204180348) and moderated testimonials (20261204213811). The checked-in SQL is exported from the applied migration ledger. Do not replay these already-applied migrations on production. No schema or user data changes are required for this reconciliation.
