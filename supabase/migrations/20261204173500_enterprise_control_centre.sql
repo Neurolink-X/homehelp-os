@@ -127,7 +127,7 @@ begin
  when 'publish_notification' then
  update homehelp_private.notifications set published=(payload->>'published')::boolean where id=target;if not found then raise exception 'Notice not found';end if;
  when 'campaigns' then
- select coalesce(jsonb_agg(to_jsonb(x)),'[]'::jsonb) into v from (select id,code,kind,amount_paise,starts_at,ends_at,enabled from homehelp_private.campaigns order by starts_at desc limit 30 offset offset_n)x;return v;
+ select coalesce(jsonb_agg(to_jsonb(x)),'[]'::jsonb) into v from (select c.id,c.code,c.kind,c.amount_paise,c.starts_at,c.ends_at,c.enabled,case when c.kind='coupon' then (select count(*) from public.bookings b where b.coupon_code=c.code and b.status not in ('cancelled','expired')) else (select count(*) from homehelp_private.referral_attributions a where a.campaign_id=c.id) end as usage_count from homehelp_private.campaigns c order by c.starts_at desc limit 30 offset offset_n)x;return v;
  when 'save_campaign' then
  insert into homehelp_private.campaigns(code,kind,amount_paise,starts_at,ends_at,enabled,actor) values(upper(trim(payload->>'code')),payload->>'kind',(payload->>'amount_paise')::int,(payload->>'starts_at')::timestamptz,(payload->>'ends_at')::timestamptz,coalesce((payload->>'enabled')::boolean,false),uid) on conflict(code) do update set amount_paise=excluded.amount_paise,starts_at=excluded.starts_at,ends_at=excluded.ends_at,enabled=excluded.enabled where campaigns.kind=excluded.kind;if not found then raise exception 'Existing campaign type cannot change';end if;
  when 'errors' then

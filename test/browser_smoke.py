@@ -46,6 +46,8 @@ class Smoke(unittest.TestCase):
                 action=r.request.post_data_json.get("action")
                 if action=="overview": payload={"requested":2,"active":1,"completed":3,"pending_workers":1,"approved_workers":1,"open_tickets":0,"open_incidents":0,"enabled_zones":1}
                 elif action=="finance": payload={"gross":15000,"earnings":10000,"expenses":1000,"records":[]}
+                elif action=="coupon_quote": payload={"discount_paise":2000}
+                elif action=="referral_summary": payload={"active":True,"code":"A"*32,"invited":0,"qualified":0,"reward_paise":0,"claimed":False}
                 else: payload=[]
             elif "/rpc/homehelp_set_tariff" in url: payload=None
             elif "/rpc/homehelp_operation" in url:
@@ -166,6 +168,17 @@ class Smoke(unittest.TestCase):
         small.locator("[data-tab=bookings]").wait_for()
         self.assertEqual(small.locator("[data-tab=finance]").count(),0)
         self.assertTrue(small.evaluate("document.documentElement.scrollWidth <= innerWidth + 1"))
+
+    def test_coupon_checkout_quote(self):
+        page,_=self.setup_page("customer")
+        page.goto(self.url+"/book/")
+        page.locator("#booking-zone").select_option("z1")
+        page.locator("[name=coupon_code]").fill("QA20")
+        page.locator("#apply-coupon").click()
+        page.get_by_text("Coupon applied.").wait_for()
+        self.assertEqual(page.locator("#price").inner_text(),"₹100.00")
+        page.locator("#mode").select_option("recurring")
+        self.assertFalse(page.locator("#coupon-area").is_visible())
 
     def test_original_service_images(self):
         page,_=self.setup_page()
