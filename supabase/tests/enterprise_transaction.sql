@@ -19,4 +19,12 @@ perform public.homehelp_enterprise('report_error','{"route":"book","kind":"api",
 insert into public.bookings(service_slug,zone_id,mode,starts_at,minutes,address,request_key,expected_price_paise) values('hourly-help',z,'scheduled',now()+interval '2 hours',60,'Fictional QA address',gen_random_uuid(),12000);
 if not exists(select 1 from public.bookings where customer_id=c and total_paise=12000) then raise exception 'Peak price failed';end if;
 execute 'reset role';end;$$;
+do $declare a uuid:=gen_random_uuid(); c uuid:=gen_random_uuid(); v jsonb; t uuid;begin
+insert into auth.users(id,aud,role,email,raw_app_meta_data,email_confirmed_at) values(a,'authenticated','authenticated',a||'@homehelp.test','{"role":"super_admin"}',now()),(c,'authenticated','authenticated',c||'@homehelp.test','{}',now());
+perform set_config('request.jwt.claims',jsonb_build_object('sub',a,'role','authenticated')::text,true);execute 'set local role authenticated';
+perform public.homehelp_enterprise('save_service','{"slug":"bathroom","name":"QA Bathroom","description":"QA edit","active":true,"image_slug":"bathroom"}');
+if not exists(select 1 from public.services where slug='bathroom' and name='QA Bathroom') then raise exception 'Service edit failed';end if;
+perform public.homehelp_enterprise('set_role',jsonb_build_object('id',c,'role','admin'));
+v:=public.homehelp_enterprise('customers');v:=public.homehelp_enterprise('roles');v:=public.homehelp_enterprise('analytics');v:=public.homehelp_enterprise('attendance');v:=public.homehelp_enterprise('bookings');v:=public.homehelp_enterprise('services');v:=public.homehelp_enterprise('finance');v:=public.homehelp_enterprise('errors');v:=public.homehelp_enterprise('peak');v:=public.homehelp_enterprise('campaigns');v:=public.homehelp_enterprise('notifications');v:=public.homehelp_enterprise('incidents');
+execute 'reset role';end;$;
 rollback;

@@ -20,7 +20,7 @@ alter table public.services add column image_slug text check(image_slug in ('hou
 -- Private tables inaccessible to client roles, including future default grants.
 do $$declare n text;begin foreach n in array array['crm_notes','incidents','expenses','attendance','notifications','campaigns','client_errors'] loop execute format('alter table homehelp_private.%I enable row level security',n);execute format('revoke all on homehelp_private.%I from public,anon,authenticated',n);end loop;end;$$;
 create function homehelp_private.enterprise(action text,payload jsonb default '{}'::jsonb) returns jsonb language plpgsql security definer set search_path='' as $$
-declare uid uuid:=auth.uid(); r text:=homehelp_private.current_role(); target uuid; v jsonb; q text:=left(coalesce(payload->>'search',''),100); offset_n int:=greatest(0,least(10000,coalesce((payload->>'offset')::int,0))); d date:=coalesce((payload->>'date')::date,(now() at time zone 'Asia/Kolkata')::date); slug text; state text; 
+declare uid uuid:=auth.uid(); r text:=homehelp_private.current_role(); target uuid; v jsonb; q text:=left(coalesce(payload->>'search',''),100); offset_n int:=greatest(0,least(10000,coalesce((payload->>'offset')::int,0))); d date:=coalesce((payload->>'date')::date,(now() at time zone 'Asia/Kolkata')::date); v_slug text; state text; 
 begin
  if uid is null then raise exception 'Authentication required';end if;
  if action='report_error' then
@@ -65,8 +65,8 @@ begin
  when 'services' then
  select coalesce(jsonb_agg(to_jsonb(x)),'[]'::jsonb) into v from (select slug,name,category,description,active,image_slug from public.services order by active desc,name)x;return v;
  when 'save_service' then
- slug:=payload->>'slug';if length(trim(payload->>'name')) not between 2 and 80 or length(coalesce(payload->>'description',''))>1000 then raise exception 'Invalid service text';end if;
- update public.services set name=trim(payload->>'name'),description=coalesce(payload->>'description',''),active=(payload->>'active')::boolean,image_slug=nullif(payload->>'image_slug','') where services.slug=slug and services.slug in ('hourly-help','bathroom','fridge','pack-unpack','utensils','kitchen-prep','dust-wipe','sweep-mop','pre-party','wardrobe','after-party','iron-fold','window','laundry','kitchen-cleaning','balcony','fan','cabinet','plant-care','car-surface');if not found then raise exception 'Supported service not found';end if;
+ v_slug:=payload->>'slug';if length(trim(payload->>'name')) not between 2 and 80 or length(coalesce(payload->>'description',''))>1000 then raise exception 'Invalid service text';end if;
+ update public.services set name=trim(payload->>'name'),description=coalesce(payload->>'description',''),active=(payload->>'active')::boolean,image_slug=nullif(payload->>'image_slug','') where services.slug=v_slug and services.slug in ('hourly-help','bathroom','fridge','pack-unpack','utensils','kitchen-prep','dust-wipe','sweep-mop','pre-party','wardrobe','after-party','iron-fold','window','laundry','kitchen-cleaning','balcony','fan','cabinet','plant-care','car-surface');if not found then raise exception 'Supported service not found';end if;
  when 'roles' then
  select coalesce(jsonb_agg(to_jsonb(x)),'[]'::jsonb) into v from (select id,email,coalesce(raw_app_meta_data->>'role','customer') as role from auth.users where q='' or email ilike '%'||q||'%' order by created_at desc,id limit 30 offset offset_n)x;return v;
  when 'set_role' then
