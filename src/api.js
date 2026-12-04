@@ -5,7 +5,7 @@ try { session = JSON.parse(sessionStorage.getItem('homehelp-session') || 'null')
 export const getSession = () => session;
 function save(value){session=value; if(value) sessionStorage.setItem('homehelp-session',JSON.stringify(value));else sessionStorage.removeItem('homehelp-session');}
 async function request(path,opts={},token){
- const response=await fetch(BASE+path,{...opts,headers:{apikey:KEY,Authorization:'Bearer '+(token||KEY),'Content-Type':'application/json',...(opts.headers||{})},signal:AbortSignal.timeout(12000)});
+ const response=await fetch(BASE+path,{...opts,headers:{apikey:KEY,...(token&&token!==KEY?{Authorization:'Bearer '+token}:{}),'Content-Type':'application/json',...(opts.headers||{})},signal:AbortSignal.timeout(12000)});
  const raw=await response.text();let data=null;try{data=raw?JSON.parse(raw):null}catch{}
  if(!response.ok)throw new Error(data?.msg||data?.message||data?.error_description||'Request failed. Please retry.');
  return data;
