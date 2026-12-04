@@ -180,6 +180,16 @@ class Smoke(unittest.TestCase):
         page.locator("#mode").select_option("recurring")
         self.assertFalse(page.locator("#coupon-area").is_visible())
 
+    def test_home_quick_booking_modes(self):
+        page,_=self.setup_page()
+        for mode in ("instant","scheduled","recurring"):
+            page.goto(self.url)
+            page.locator('a[href="/book/?mode='+mode+'"]').click()
+            page.locator("#mode").wait_for()
+            self.assertEqual(page.locator("#mode").input_value(),mode)
+            self.assertEqual(page.locator("#time").is_visible(),mode!="instant")
+            self.assertEqual(page.locator("#repeatLabel").is_visible(),mode=="recurring")
+
     def test_original_service_images(self):
         page,_=self.setup_page()
         page.goto(self.url)

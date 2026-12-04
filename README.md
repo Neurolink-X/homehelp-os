@@ -48,3 +48,5 @@ Responsive sidebar and role-scoped modules, polled exact overview counts, pagina
 
 ### Pending workflow closure
 Admin-managed shifts now use the same overlap guard as professional-created shifts; removal refuses assigned visits, and dispatch excludes marked leave/absence. Finance includes qualified referral liabilities in estimated contribution and uses completed-event timestamps. Coupon redemption and referral qualification are integrated; no cash payout or gateway. Network error metadata is recorded without personal data. Remaining: new service route/image uploads, finer-grained permissions, external notifications, real production observability and authenticated live E2E.
+
+Mobile homepage uses compact locality selection, separate instant/scheduled entry cards, recurring visits, existing local service photography and truthful onboarding requirements. No competitor branding, fabricated ratings, guaranteed arrival times or unapproved pass pricing. Fixed a duplicated network exception handler detected by CI.
