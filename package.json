@@ -5,7 +5,7 @@
   "type": "module",
   "scripts": {
     "test": "node --test",
-    "check": "node --check src/app.js && node --check src/api.js && node --check sw.js && node --check src/details.js && node --check src/cart.js && node --check src/pricing.js && node --check src/images.js && node --check src/workspace.js && node --check src/enterprise.js",
+    "check": "node --check src/app.js && node --check src/api.js && node --check sw.js && node --check src/details.js && node --check src/cart.js && node --check src/pricing.js && node --check src/images.js && node --check src/workspace.js && node --check src/enterprise.js && node --check src/experience.js",
     "build": "node scripts/build.mjs"
   }
 }

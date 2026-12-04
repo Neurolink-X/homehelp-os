@@ -221,6 +221,23 @@ class Smoke(unittest.TestCase):
         self.assertEqual(page.locator("[data-form=expense]").count(),0)
         self.assertEqual(page.locator("[data-tab=finance]").count(),1)
 
+    def test_responsive_routes_and_public_footer(self):
+        routes=["/","/services/","/services/bathroom/","/book/","/cart/","/cities/","/how-it-works/","/faq/","/account/","/professionals/","/support/","/locality/","/privacy/","/terms/","/cancellation/"]
+        for width in (320,768,1280):
+            page,_=self.setup_page(width=width)
+            for route in routes:
+                page.goto(self.url+route)
+                page.locator("main .wrap").wait_for()
+                self.assertTrue(page.evaluate("document.documentElement.scrollWidth <= innerWidth + 1"),(width,route))
+                self.assertEqual(page.locator('footer a[href="/admin/"],footer a[href="/super-admin/"]').count(),0)
+        page,_=self.setup_page(width=320)
+        page.goto(self.url+"/")
+        page.locator('[data-guide="2"]').click()
+        self.assertIn("Send request",page.locator("[data-guide-screen]").inner_text())
+        page.locator("[data-install]").click()
+        page.locator("#install-help").wait_for()
+        page.get_by_role("button",name="Close").click()
+
     def test_original_service_images(self):
         page,_=self.setup_page()
         page.goto(self.url)
