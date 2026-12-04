@@ -42,6 +42,7 @@ class Smoke(unittest.TestCase):
                 return
             payload=[]
             if "/auth/v1/token" in url: payload=self.session
+            elif "/rpc/homehelp_set_tariff" in url: payload=None
             elif "/rpc/homehelp_operation" in url:
                 state["operations"].append(r.request.post_data_json)
                 payload={"ok":True}

@@ -12,11 +12,8 @@ create unique index one_fixed_service_price on public.service_prices(zone_id,ser
 alter table public.service_prices enable row level security;
 revoke all on public.service_prices from anon,authenticated;
 grant select on public.service_prices to anon,authenticated;
-grant insert(zone_id,service_slug,minutes,price_paise,enabled),update(price_paise,enabled) on public.service_prices to authenticated;
 create policy active_tariffs on public.service_prices for select to anon,authenticated using(enabled and exists(select 1 from public.zones z where z.id=zone_id and z.enabled) and exists(select 1 from public.services s where s.slug=service_slug and s.active));
 create policy admin_tariff_read on public.service_prices for select to authenticated using((select homehelp_private.current_role())='super_admin');
-create policy admin_tariff_insert on public.service_prices for insert to authenticated with check((select homehelp_private.current_role())='super_admin');
-create policy admin_tariff_update on public.service_prices for update to authenticated using((select homehelp_private.current_role())='super_admin') with check((select homehelp_private.current_role())='super_admin');
 create policy super_admin_zones on public.zones for select to authenticated using((select homehelp_private.current_role())='super_admin');
 alter table public.bookings add column expected_price_paise integer check(expected_price_paise>0);
 grant insert(expected_price_paise) on public.bookings to authenticated;
@@ -52,3 +49,24 @@ declare b public.bookings%rowtype; next_time timestamptz; n int:=0; inserted int
  end loop; return n;
 end; $$;
 revoke all on function homehelp_private.repeat_visits() from public,anon,authenticated;
+
+-- A single privileged transaction validates, publishes and audits tariffs.
+create function homehelp_private.set_tariff(p_zone uuid,p_service text,p_minutes integer,p_price integer,p_enabled boolean) returns void language plpgsql security definer set search_path='' as $$
+begin
+ if auth.uid() is null or homehelp_private.current_role()<>'super_admin' then raise exception 'Super admin permission required'; end if;
+ perform 1 from public.zones where id=p_zone for update;
+ if not found then raise exception 'Locality does not exist'; end if;
+ if not exists(select 1 from public.services where slug=p_service and active) then raise exception 'Service unavailable'; end if;
+ if p_minutes not in (30,60,90,120,180) or p_price not between 1 and 1000000 or p_enabled is null then raise exception 'Invalid tariff'; end if;
+ if p_enabled and p_service<>'hourly-help' then
+ update public.service_prices set enabled=false,updated_at=now() where zone_id=p_zone and service_slug=p_service and minutes<>p_minutes and enabled;
+ end if;
+ insert into public.service_prices(zone_id,service_slug,minutes,price_paise,enabled) values(p_zone,p_service,p_minutes,p_price,p_enabled)
+ on conflict(zone_id,service_slug,minutes) do update set price_paise=excluded.price_paise,enabled=excluded.enabled,updated_at=now();
+ insert into public.operations_audit(actor,action,target) values(auth.uid(),'set_locality_tariff',p_zone);
+end; $$;
+revoke all on function homehelp_private.set_tariff(uuid,text,integer,integer,boolean) from public,anon,authenticated;
+grant execute on function homehelp_private.set_tariff(uuid,text,integer,integer,boolean) to authenticated;
+create function public.homehelp_set_tariff(p_zone uuid,p_service text,p_minutes integer,p_price integer,p_enabled boolean) returns void language sql security invoker set search_path='' as $$ select homehelp_private.set_tariff(p_zone,p_service,p_minutes,p_price,p_enabled) $$;
+revoke all on function public.homehelp_set_tariff(uuid,text,integer,integer,boolean) from public,anon,authenticated;
+grant execute on function public.homehelp_set_tariff(uuid,text,integer,integer,boolean) to authenticated;

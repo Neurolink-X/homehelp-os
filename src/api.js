@@ -22,4 +22,4 @@ export async function insert(table,body){if(!session)throw new Error('Please sig
 
 export async function operation(action,target=null,value=null,payload={}){if(!session)throw new Error('Please sign in first.');return request('/rest/v1/rpc/homehelp_operation',{method:'POST',body:JSON.stringify({action,target,value,payload})},await token());}
 
-export async function saveTariff(body){if(!session)throw new Error('Please sign in first.');return request('/rest/v1/service_prices?on_conflict=zone_id,service_slug,minutes',{method:'POST',headers:{Prefer:'resolution=merge-duplicates,return=minimal'},body:JSON.stringify(body)},await token());}
+export async function saveTariff(body){if(!session)throw new Error('Please sign in first.');return request('/rest/v1/rpc/homehelp_set_tariff',{method:'POST',body:JSON.stringify({p_zone:body.zone_id,p_service:body.service_slug,p_minutes:body.minutes,p_price:body.price_paise,p_enabled:body.enabled})},await token());}

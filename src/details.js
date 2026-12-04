@@ -3,7 +3,7 @@ export const details = {
     "description": "Flexible help for everyday chores, combined into a single timed visit.",
     "includes": "Choose multiple chores; prioritize the most important tasks at the start.",
     "duration": "30, 60, 90, 120 or 180 minutes",
-    "excludes": "Work within selected duration; specialist repairs are excluded."
+    "excludes": "Specialist wardrobe and cabinet cleans, plant care, car cleaning, wall wiping and deep bathtub or shower cleaning are booked separately or excluded."
   },
   "bathroom": {
     "description": "Freshen the toilet, sink, mirrors and accessible bathroom surfaces.",
@@ -13,7 +13,7 @@ export const details = {
   },
   "fridge": {
     "description": "Tidy and wipe accessible refrigerator interiors and shelves.",
-    "includes": "Remove items with your permission, wipe shelves, organize items.",
+    "includes": "Wipe accessible interior shelves and exterior surfaces with permission.",
     "duration": "45 minutes",
     "excludes": "Defrosting and appliance repair are excluded."
   },
@@ -55,7 +55,7 @@ export const details = {
   },
   "wardrobe": {
     "description": "Tidy your cupboard and organize clothing.",
-    "includes": "Fold, sort and wipe accessible wardrobe shelves.",
+    "includes": "Empty accessible sections, wipe shelves, fold and rehang clothing with permission.",
     "duration": "60 minutes",
     "excludes": "Customers should handle valuables and sensitive belongings."
   },
@@ -80,7 +80,7 @@ export const details = {
   "laundry": {
     "description": "Get help with everyday washing and sorting.",
     "includes": "Sort, load or unload laundry and arrange drying.",
-    "duration": "30 minutes",
+    "duration": "45 minutes",
     "excludes": "Dry cleaning and specialist stain treatment are excluded."
   },
   "kitchen-cleaning": {
