@@ -42,12 +42,24 @@ class Smoke(unittest.TestCase):
                 return
             payload=[]
             if "/auth/v1/token" in url: payload=self.session
+            elif "/rpc/homehelp_enterprise" in url:
+                action=r.request.post_data_json.get("action")
+                if action=="overview": payload={"requested":2,"active":1,"completed":3,"pending_workers":1,"approved_workers":1,"open_tickets":0,"open_incidents":0,"enabled_zones":1}
+                elif action=="health": payload={"database":"reachable","dispatch_job":{"active":True,"last_status":"succeeded"},"failed_runs_24h":0,"old_requests":0,"client_errors_24h":0}
+                elif action=="my_permissions": payload=["finance_read"]
+                elif action=="finance_report": payload=[{"report_date":"2026-12-04","visits":1,"gross":15000,"earnings":10000,"expenses":1000,"referral_rewards":0,"contribution":4000}]
+                elif action=="finance": payload={"gross":15000,"earnings":10000,"expenses":1000,"records":[]}
+                elif action=="coupon_quote": payload={"discount_paise":2000}
+                elif action=="referral_summary": payload={"active":True,"code":"A"*32,"invited":0,"qualified":0,"reward_paise":0,"claimed":False}
+                else: payload=[]
             elif "/rpc/homehelp_set_tariff" in url: payload=None
             elif "/rpc/homehelp_operation" in url:
                 state["operations"].append(r.request.post_data_json)
                 payload={"ok":True}
             elif "/rest/v1/services" in url:
-                payload=[{"slug":"hourly-help","name":"Hourly house help","category":"Home care","hourly_rate_paise":12000},{"slug":"bathroom","name":"Bathroom cleaning","category":"Cleaning","hourly_rate_paise":15000}]
+                with open("src/catalog.js") as f:
+                    payload=[dict(x,active=True,image_slug=x["slug"]) for x in json.loads(f.read().split("=",1)[1].strip().rstrip(";"))]
+                if role=="catalog-qa": payload.append({"slug":"custom-test","name":"Custom household service","category":"Other","description":"Original standalone service","active":True,"image_slug":"bathroom"})
             elif "/rest/v1/service_prices" in url: payload=[{"zone_id":"z1","service_slug":"hourly-help","minutes":60,"price_paise":12000,"enabled":True},{"zone_id":"z1","service_slug":"bathroom","minutes":60,"price_paise":15000,"enabled":True}]
             elif "/rest/v1/customer_addresses" in url and role=="customer":
                 payload=[{"id":"address1","label":"Home","zone_id":"z1","address":"Fictional saved address for QA"}]
@@ -102,6 +114,7 @@ class Smoke(unittest.TestCase):
     def test_role_controls(self):
         page,state=self.setup_page("admin",1280)
         page.goto(self.url+"/admin/")
+        page.locator("[data-tab=workers]").click()
         page.locator("[data-verified-skill][value=hourly-help]").check()
         page.locator("[data-op=approve_worker]").click()
         page.wait_for_timeout(300)
@@ -110,7 +123,9 @@ class Smoke(unittest.TestCase):
         page.get_by_text("Required permission not available.").wait_for()
         page2,_=self.setup_page("super_admin",1280)
         page2.goto(self.url+"/super-admin/")
+        page2.locator("[data-tab=pricing]").click()
         page2.locator("#rate-form").wait_for()
+        page2.locator("[data-tab=zones]").click()
         page2.locator("#zone-form").wait_for()
         page3,_=self.setup_page("professional")
         page3.goto(self.url+"/worker/")
@@ -140,7 +155,71 @@ class Smoke(unittest.TestCase):
         self.assertEqual(page.locator("#mode").input_value(),"scheduled")
         self.assertEqual(page.locator("#minutes").input_value(),"60")
         self.assertTrue(page.locator("#time").is_visible())
-        self.assertEqual(page.locator("#price").inner_text(),"₹120.00")
+        self.assertEqual(page.locator("#price").inner_text(),"Choose visit time")
+
+    def test_enterprise_sidebar_and_finance(self):
+        page,_=self.setup_page("super_admin",1280)
+        page.goto(self.url+"/super-admin/")
+        page.get_by_text("Waiting requests").wait_for()
+        page.locator("[data-tab=finance]").click()
+        page.get_by_text("Estimated contribution").wait_for()
+        page.locator("[data-tab=errors]").click()
+        page.get_by_text('Dispatch scheduler').wait_for()
+        page.locator("[data-tab=incidents]").click()
+        page.locator('[data-form=create_incident]').wait_for()
+        page.locator("[data-tab=roles]").click()
+        page.get_by_text("Grant admin",exact=False).count()
+        small,_=self.setup_page("admin",390)
+        small.goto(self.url+"/admin/")
+        small.locator("[data-tab=bookings]").wait_for()
+        self.assertEqual(small.locator("[data-tab=finance]").count(),0)
+        self.assertTrue(small.evaluate("document.documentElement.scrollWidth <= innerWidth + 1"))
+
+    def test_coupon_checkout_quote(self):
+        page,_=self.setup_page("customer")
+        page.goto(self.url+"/book/")
+        page.locator("#booking-zone").select_option("z1")
+        page.locator("[name=coupon_code]").fill("QA20")
+        page.locator("#apply-coupon").click()
+        page.get_by_text("Coupon applied.").wait_for()
+        self.assertEqual(page.locator("#price").inner_text(),"₹100.00")
+        page.locator("#mode").select_option("recurring")
+        self.assertFalse(page.locator("#coupon-area").is_visible())
+
+    def test_home_quick_booking_modes(self):
+        page,_=self.setup_page()
+        for mode in ("instant","scheduled","recurring"):
+            page.goto(self.url)
+            page.locator('a[href="/book/?mode='+mode+'"]').click()
+            page.locator("#mode").wait_for()
+            self.assertEqual(page.locator("#mode").input_value(),mode)
+            self.assertEqual(page.locator("#time").is_visible(),mode!="instant")
+            self.assertEqual(page.locator("#repeatLabel").is_visible(),mode=="recurring")
+
+    def test_dynamic_service_details(self):
+        page,_=self.setup_page("catalog-qa")
+        page.goto(self.url+"/services/?service=custom-test")
+        page.get_by_role("heading",name="Custom household service").wait_for()
+        page.locator("#custom-book").click()
+        page.locator("#service").wait_for()
+        self.assertEqual(page.locator("#service").input_value(),"custom-test")
+        self.assertEqual(page.locator("#mode").input_value(),"scheduled")
+
+    def test_finance_report(self):
+        page,_=self.setup_page("super_admin",1280)
+        page.goto(self.url+"/super-admin/")
+        page.locator("[data-tab=finance]").click()
+        page.locator('[data-form=finance_report] button').click()
+        page.locator("#finance-report").get_by_text("Export financial CSV").wait_for()
+
+    def test_scoped_employee(self):
+        page,_=self.setup_page("employee",390)
+        page.goto(self.url+"/admin/")
+        page.get_by_text("Estimated contribution").wait_for()
+        self.assertEqual(page.locator("[data-tab=roles]").count(),0)
+        self.assertEqual(page.locator("[data-tab=customers]").count(),0)
+        self.assertEqual(page.locator("[data-form=expense]").count(),0)
+        self.assertEqual(page.locator("[data-tab=finance]").count(),1)
 
     def test_original_service_images(self):
         page,_=self.setup_page()

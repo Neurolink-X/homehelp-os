@@ -1,0 +1,30 @@
+begin;
+do $$declare a uuid:=gen_random_uuid(); c uuid:=gen_random_uuid(); z uuid; result jsonb; denied boolean:=false;begin
+insert into auth.users(id,aud,role,email,raw_app_meta_data,email_confirmed_at) values(a,'authenticated','authenticated',a||'@homehelp.test','{"role":"super_admin"}',now()),(c,'authenticated','authenticated',c||'@homehelp.test','{}',now());
+insert into public.zones(city,pincode,enabled) values('Enterprise QA','999998',true) returning id into z;
+perform set_config('request.jwt.claims',jsonb_build_object('sub',a,'role','authenticated')::text,true);
+execute 'set local role authenticated';
+perform public.homehelp_enterprise('save_note',jsonb_build_object('id',c,'note','QA note'));
+perform public.homehelp_enterprise('expense','{"category":"operations","amount_paise":5000,"description":"QA expense"}');
+perform public.homehelp_enterprise('create_incident','{"title":"QA incident","description":"QA incident detail","severity":"medium"}');
+perform public.homehelp_enterprise('save_notification','{"audience":"all","title":"QA notice","body":"QA notice content"}');
+perform public.homehelp_enterprise('set_peak',jsonb_build_object('zone_id',z,'service_slug','hourly-help','start_hour',0,'end_hour',24,'multiplier_bps',12000,'enabled',true));
+perform public.homehelp_set_tariff(z,'hourly-help',60,10000,true);
+result:=public.homehelp_enterprise('overview');if (result->>'open_incidents')::int<1 then raise exception 'Incident count failed';end if;
+execute 'reset role';
+perform set_config('request.jwt.claims',jsonb_build_object('sub',c,'role','authenticated')::text,true);execute 'set local role authenticated';
+begin perform public.homehelp_enterprise('finance');exception when others then denied:=true;end;
+if not denied then raise exception 'Customer accessed finance';end if;
+perform public.homehelp_enterprise('report_error','{"route":"book","kind":"api","status":400}');
+insert into public.bookings(service_slug,zone_id,mode,starts_at,minutes,address,request_key,expected_price_paise) values('hourly-help',z,'scheduled',now()+interval '2 hours',60,'Fictional QA address',gen_random_uuid(),12000);
+if not exists(select 1 from public.bookings where customer_id=c and total_paise=12000) then raise exception 'Peak price failed';end if;
+execute 'reset role';end;$$;
+do $$declare a uuid:=gen_random_uuid(); c uuid:=gen_random_uuid(); v jsonb; t uuid;begin
+insert into auth.users(id,aud,role,email,raw_app_meta_data,email_confirmed_at) values(a,'authenticated','authenticated',a||'@homehelp.test','{"role":"super_admin"}',now()),(c,'authenticated','authenticated',c||'@homehelp.test','{}',now());
+perform set_config('request.jwt.claims',jsonb_build_object('sub',a,'role','authenticated')::text,true);execute 'set local role authenticated';
+perform public.homehelp_enterprise('save_service','{"slug":"bathroom","name":"QA Bathroom","description":"QA edit","active":true,"image_slug":"bathroom"}');
+if not exists(select 1 from public.services where slug='bathroom' and name='QA Bathroom') then raise exception 'Service edit failed';end if;
+perform public.homehelp_enterprise('set_role',jsonb_build_object('id',c,'role','admin'));
+v:=public.homehelp_enterprise('customers');v:=public.homehelp_enterprise('roles');v:=public.homehelp_enterprise('analytics');v:=public.homehelp_enterprise('attendance');v:=public.homehelp_enterprise('bookings');v:=public.homehelp_enterprise('services');v:=public.homehelp_enterprise('finance');v:=public.homehelp_enterprise('errors');v:=public.homehelp_enterprise('peak');v:=public.homehelp_enterprise('campaigns');v:=public.homehelp_enterprise('notifications');v:=public.homehelp_enterprise('incidents');
+execute 'reset role';end;$$;
+rollback;
