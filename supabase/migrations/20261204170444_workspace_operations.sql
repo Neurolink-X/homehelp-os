@@ -1,4 +1,3 @@
-
 -- Additive operational workflows. No external identity or payment provider; real verification is manual.
 alter table public.worker_applications add column kyc_verified boolean not null default false, add column training_verified boolean not null default false, add column training_passed_at timestamptz, add column kyc_reviewed_at timestamptz, add column training_reviewed_at timestamptz;
 create table public.customer_addresses (
