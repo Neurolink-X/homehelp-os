@@ -1,0 +1,20 @@
+begin;
+do $$declare a uuid:=gen_random_uuid(); c uuid:=gen_random_uuid(); z uuid; b uuid; r uuid; denied boolean:=false;begin
+insert into auth.users(id,aud,role,email,raw_app_meta_data) values(a,'authenticated','authenticated',a||'@homehelp.test','{"role":"super_admin"}'),(c,'authenticated','authenticated',c||'@homehelp.test','{}');
+insert into public.zones(city,pincode,enabled) values('QA only','999993',true) returning id into z;
+perform set_config('request.jwt.claims',jsonb_build_object('sub',a,'role','authenticated')::text,true);execute 'set local role authenticated';
+perform public.homehelp_set_tariff(z,'hourly-help',60,10000,true);
+execute 'reset role';perform set_config('request.jwt.claims',jsonb_build_object('sub',c,'role','authenticated')::text,true);execute 'set local role authenticated';
+insert into public.bookings(service_slug,zone_id,mode,starts_at,minutes,address,request_key,expected_price_paise) values('hourly-help',z,'scheduled',now()+interval '2 hours',60,'Fictional QA address',gen_random_uuid(),10000) returning id into b;
+execute 'reset role';update public.bookings set status='completed' where id=b;
+perform set_config('request.jwt.claims',jsonb_build_object('sub',c,'role','authenticated')::text,true);execute 'set local role authenticated';
+perform public.homehelp_operation('review',b,null,'{"rating":5,"comment":"Fictional regression review"}');
+select id into r from public.booking_reviews where booking_id=b;
+begin perform public.homehelp_review_publication('publish',r);exception when others then denied:=true;end;if not denied then raise exception 'Customer published review';end if;
+perform public.homehelp_review_publication('share',b);
+if exists(select 1 from public.public_testimonials where id=r) then raise exception 'Unmoderated review public';end if;
+execute 'reset role';perform set_config('request.jwt.claims',jsonb_build_object('sub',a,'role','authenticated')::text,true);execute 'set local role authenticated';perform public.homehelp_review_publication('publish',r);
+if not exists(select 1 from public.public_testimonials where id=r) then raise exception 'Publication failed';end if;
+execute 'reset role';perform set_config('request.jwt.claims',jsonb_build_object('sub',c,'role','authenticated')::text,true);execute 'set local role authenticated';perform public.homehelp_review_publication('withdraw',b);
+if exists(select 1 from public.public_testimonials where id=r) then raise exception 'Withdrawal failed';end if;execute 'reset role';end;$$;
+rollback;
