@@ -1,0 +1,35 @@
+-- Run after both pending migrations on staging. All fixtures roll back.
+begin;
+do $qa$ declare c uuid:=gen_random_uuid(); w uuid:=gen_random_uuid(); a uuid:=gen_random_uuid(); z uuid; app uuid; addr uuid; b uuid; rejected boolean:=false; t timestamptz:=now()+interval '2 hours';begin
+insert into auth.users(id,aud,role,email,raw_app_meta_data) values(c,'authenticated','authenticated',c||'@homehelp.test','{}'),(w,'authenticated','authenticated',w||'@homehelp.test','{}'),(a,'authenticated','authenticated',a||'@homehelp.test','{"role":"super_admin"}');
+insert into public.zones(city,pincode,enabled) values('QA only','999998',true) returning id into z;
+insert into public.worker_applications(user_id,full_name,phone,city,skills) values(w,'QA Worker','9999999999','QA','Household help') returning id into app;
+perform set_config('request.jwt.claims',jsonb_build_object('sub',a,'role','authenticated')::text,true);execute 'set local role authenticated';
+begin perform public.homehelp_operation('approve_worker',app,null,'{"skills":["hourly-help"]}');exception when others then rejected:=true;end;
+if not rejected then raise exception 'Premature worker approval';end if;
+perform public.homehelp_workspace('verify_kyc',jsonb_build_object('id',app,'confirmed',true));
+perform public.homehelp_set_tariff(z,'hourly-help',60,15000,true);
+perform public.homehelp_workspace('set_pay_rule',jsonb_build_object('zone_id',z,'service_slug','hourly-help','share_bps',7000,'enabled',true));
+execute 'reset role';perform set_config('request.jwt.claims',jsonb_build_object('sub',w,'role','authenticated')::text,true);execute 'set local role authenticated';
+perform public.homehelp_workspace('training_quiz','{"answers":[1,0,2,1]}');execute 'reset role';
+perform set_config('request.jwt.claims',jsonb_build_object('sub',a,'role','authenticated')::text,true);execute 'set local role authenticated';
+perform public.homehelp_workspace('verify_training',jsonb_build_object('id',app,'confirmed',true));
+perform public.homehelp_operation('approve_worker',app,null,'{"skills":["hourly-help"]}');
+execute 'reset role';insert into public.professional_slots(worker_id,zone_id,available_from,available_until) values(w,z,t-interval '30 minutes',t+interval '4 hours');
+perform set_config('request.jwt.claims',jsonb_build_object('sub',c,'role','authenticated')::text,true);execute 'set local role authenticated';
+addr:=(public.homehelp_workspace('save_address',jsonb_build_object('label','Home','zone_id',z,'address','Fictional test address')))->>'id';
+perform public.homehelp_workspace('save_preferences',jsonb_build_object('id',addr,'mode','recurring','minutes',60));
+insert into public.bookings(service_slug,zone_id,mode,starts_at,minutes,address,recurrence,request_key,expected_price_paise) values('hourly-help',z,'recurring',t,60,'Fictional test address','daily',gen_random_uuid(),15000) returning id into b;
+execute 'reset role';perform homehelp_private.dispatch();
+if not exists(select 1 from public.bookings where id=b and worker_id=w and worker_earning_paise=10500) then raise exception 'Earnings assignment snapshot failed';end if;
+perform set_config('request.jwt.claims',jsonb_build_object('sub',w,'role','authenticated')::text,true);execute 'set local role authenticated';
+if exists(select 1 from public.customer_addresses where id=addr) then raise exception 'Address privacy failure';end if;
+perform public.homehelp_operation('advance',b,'en_route','{}');perform public.homehelp_operation('advance',b,'in_progress','{}');perform public.homehelp_operation('advance',b,'completed','{}');
+if not exists(select 1 from public.professional_earnings where booking_id=b and earning_paise=10500) then raise exception 'Ledger failed';end if;
+execute 'reset role';perform set_config('request.jwt.claims',jsonb_build_object('sub',c,'role','authenticated')::text,true);execute 'set local role authenticated';
+perform public.homehelp_workspace('pause_repeat',jsonb_build_object('id',b,'until',now()+interval '5 days'));
+perform public.homehelp_workspace('resume_repeat',jsonb_build_object('id',b));
+perform public.homehelp_workspace('skip_repeat',jsonb_build_object('id',b));
+if not exists(select 1 from public.bookings where id=b and repeat_cursor>starts_at and repeat_paused_until is null) then raise exception 'Recurring controls failed';end if;
+execute 'reset role';end;$qa$;
+rollback;
