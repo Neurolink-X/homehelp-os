@@ -37,3 +37,5 @@ All 20 individual original photographs and replacement professional portrait are
 
 ## Applied database release — 2026-12-04
 PR #1 merged; pricing and workspace migrations applied to the dedicated HomeHelp project. Migration filenames match remote history. Transactional QA repeated against the applied schema; fixtures rolled back. All 20 service images plus portrait are present. No production tariffs, zones, worker compensation, or real professional approvals have been seeded. Gateway remains inactive. Browser checks use HTTP fixtures; real authenticated browser E2E and final legal approval are still required.
+
+Checkout now lets customers explicitly apply their saved address, booking mode and supported duration; an unavailable saved area cannot silently replace the current locality. Browser fixture covers this workflow.
