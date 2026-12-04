@@ -47,6 +47,7 @@ class Smoke(unittest.TestCase):
                 payload={"ok":True}
             elif "/rest/v1/services" in url:
                 payload=[{"slug":"hourly-help","name":"Hourly house help","category":"Home care","hourly_rate_paise":12000},{"slug":"bathroom","name":"Bathroom cleaning","category":"Cleaning","hourly_rate_paise":15000}]
+            elif "/rest/v1/service_prices" in url: payload=[{"zone_id":"z1","service_slug":"hourly-help","minutes":60,"price_paise":12000,"enabled":True},{"zone_id":"z1","service_slug":"bathroom","minutes":60,"price_paise":15000,"enabled":True}]
             elif "/rest/v1/zones" in url: payload=[{"id":"z1","city":"QA City","pincode":"999998","enabled":True}]
             elif "/rest/v1/bookings" in url:
                 if method=="POST":
