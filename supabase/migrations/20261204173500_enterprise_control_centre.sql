@@ -98,11 +98,21 @@ begin
  update homehelp_private.incidents set status=state,resolution=left(payload->>'resolution',2000),updated_at=now() where id=target and status<>'resolved';if not found then raise exception 'Open incident not found';end if;
  when 'attendance' then
  select coalesce(jsonb_agg(to_jsonb(x)),'[]'::jsonb) into v from (select w.user_id,w.full_name,w.city,a.status,a.note,(select count(*) from public.professional_slots s where s.worker_id=w.user_id and (s.available_from at time zone 'Asia/Kolkata')::date<=d and (s.available_until at time zone 'Asia/Kolkata')::date>=d) as slots from public.worker_applications w left join homehelp_private.attendance a on a.worker_id=w.user_id and a.work_date=d where w.status='approved' order by w.full_name,w.user_id limit 30 offset offset_n)x;return v;
+ when 'worker_slots' then
+ select coalesce(jsonb_agg(to_jsonb(x)),'[]'::jsonb) into v from (select s.id,s.worker_id,s.zone_id,s.available_from,s.available_until,z.city,z.pincode from public.professional_slots s join public.zones z on z.id=s.zone_id where s.worker_id=target and s.available_until>=now() order by s.available_from limit 100)x;return v;
+ when 'schedule_worker' then
+ if not exists(select 1 from public.worker_applications w where w.user_id=target and w.status='approved' and w.kyc_verified and w.training_verified for update) then raise exception 'Approved professional required';end if;
+ if not exists(select 1 from public.zones z where z.id=(payload->>'zone_id')::uuid and z.enabled) or (payload->>'from')::timestamptz<now() or (payload->>'from')::timestamptz>now()+interval '30 days' or (payload->>'until')::timestamptz<=(payload->>'from')::timestamptz or (payload->>'until')::timestamptz>(payload->>'from')::timestamptz+interval '12 hours' then raise exception 'Invalid shift';end if;
+ insert into public.professional_slots(worker_id,zone_id,available_from,available_until) values(target,(payload->>'zone_id')::uuid,(payload->>'from')::timestamptz,(payload->>'until')::timestamptz);
+ when 'remove_worker_slot' then
+ if not exists(select 1 from public.professional_slots s join public.worker_applications w on w.user_id=s.worker_id where s.id=target for update of w) then raise exception 'Shift not found';end if;
+ if exists(select 1 from public.professional_slots s join public.bookings b on b.worker_id=s.worker_id and b.zone_id=s.zone_id where s.id=target and b.status in ('assigned','en_route','in_progress') and b.starts_at<s.available_until and b.starts_at+make_interval(mins=>b.minutes)>s.available_from) then raise exception 'Shift has an assigned visit';end if;
+ delete from public.professional_slots where id=target;
  when 'mark_attendance' then
  if not exists(select 1 from public.worker_applications w where w.user_id=target and status='approved') or d>(now() at time zone 'Asia/Kolkata')::date then raise exception 'Invalid attendance record';end if;
  insert into homehelp_private.attendance(worker_id,work_date,status,note,actor) values(target,d,payload->>'status',left(payload->>'note',500),uid) on conflict(worker_id,work_date) do update set status=excluded.status,note=excluded.note,actor=excluded.actor;
  when 'finance' then
- return jsonb_build_object('gross',(select coalesce(sum(total_paise),0) from public.bookings where status='completed' and starts_at>=now()-interval '30 days'),'earnings',(select coalesce(sum(earning_paise),0) from public.professional_earnings where created_at>=now()-interval '30 days'),'expenses',(select coalesce(sum(amount_paise),0) from homehelp_private.expenses where expense_date>=current_date-29),'records',(select coalesce(jsonb_agg(to_jsonb(x)),'[]'::jsonb) from (select category,amount_paise,description,expense_date from homehelp_private.expenses order by expense_date desc,created_at desc limit 30)x));
+ return jsonb_build_object('gross',(select coalesce(sum(b.total_paise),0) from public.bookings b where b.status='completed' and exists(select 1 from public.booking_events ev where ev.booking_id=b.id and ev.event='completed' and ev.created_at>=now()-interval '30 days')),'earnings',(select coalesce(sum(earning_paise),0) from public.professional_earnings where created_at>=now()-interval '30 days'),'referral_rewards',(select coalesce(sum(reward_paise),0) from homehelp_private.referral_attributions where qualified_at>=now()-interval '30 days'),'expenses',(select coalesce(sum(amount_paise),0) from homehelp_private.expenses where expense_date>=d-29 and expense_date<=d),'records',(select coalesce(jsonb_agg(to_jsonb(x)),'[]'::jsonb) from (select id,category,amount_paise,description,expense_date from homehelp_private.expenses order by expense_date desc,created_at desc limit 30)x));
  when 'expense' then
  if d>current_date then raise exception 'Expense date cannot be in future';end if;
  insert into homehelp_private.expenses(category,amount_paise,description,expense_date,actor) values(payload->>'category',(payload->>'amount_paise')::bigint,trim(payload->>'description'),d,uid) returning id into target;
@@ -182,3 +192,33 @@ declare b public.bookings%rowtype; next_time timestamptz; n int:=0; inserted int
  end loop; return n;
 end; $$;
 revoke all on function homehelp_private.repeat_visits() from public,anon,authenticated;
+
+-- Prevent overlapping worker shifts across localities; shared by existing and admin scheduling.
+create function homehelp_private.validate_shift() returns trigger language plpgsql security definer set search_path='' as $$
+begin
+ perform 1 from public.worker_applications where user_id=new.worker_id for update;
+ if exists(select 1 from public.professional_slots s where s.worker_id=new.worker_id and s.id<>new.id and tstzrange(s.available_from,s.available_until,'[)') && tstzrange(new.available_from,new.available_until,'[)')) then raise exception 'Professional already has an overlapping shift';end if;
+ return new;
+end;$$;
+revoke all on function homehelp_private.validate_shift() from public,anon,authenticated;
+create trigger validate_shift before insert or update on public.professional_slots for each row execute function homehelp_private.validate_shift();
+
+CREATE OR REPLACE FUNCTION homehelp_private.dispatch()
+ RETURNS integer
+ LANGUAGE plpgsql
+ SET search_path TO ''
+AS $function$
+declare b public.bookings%rowtype; candidate uuid; n int:=0; begin
+ for b in select * from public.bookings where status='requested' and starts_at between now()-interval '30 minutes' and now()+interval '24 hours' order by starts_at,id limit 100 for update skip locked loop
+ candidate:=null;
+ select w.user_id into candidate from public.worker_applications w
+ where w.status='approved' and w.kyc_verified and w.training_verified and exists(select 1 from public.professional_pay_rules pay where pay.zone_id=b.zone_id and pay.service_slug=b.service_slug and pay.enabled) and not exists(select 1 from homehelp_private.attendance a where a.worker_id=w.user_id and a.work_date=(greatest(b.starts_at,now()) at time zone 'Asia/Kolkata')::date and a.status in ('absent','leave')) and w.verified_skills @> (case when b.service_slug='hourly-help' then array['hourly-help']::text[]||b.task_slugs else array[b.service_slug] end) and exists(select 1 from public.professional_slots s where s.worker_id=w.user_id and s.zone_id=b.zone_id and s.available_from<=greatest(b.starts_at,now()) and s.available_until>=greatest(b.starts_at,now())+make_interval(mins=>b.minutes))
+ and exists(select 1 from public.zones z where z.id=b.zone_id and z.enabled) and not exists(select 1 from public.bookings other where other.worker_id=w.user_id and other.status in ('assigned','en_route','in_progress') and (other.status in ('en_route','in_progress') or (tstzrange(other.starts_at,other.starts_at+make_interval(mins=>other.minutes),'[)') && tstzrange(greatest(b.starts_at,now()),greatest(b.starts_at,now())+make_interval(mins=>b.minutes),'[)'))))
+ order by (select count(*) from public.bookings j where j.worker_id=w.user_id and j.status='completed' and j.starts_at>=now()-interval '7 days'),w.created_at,w.user_id limit 1 for update of w skip locked;
+ if candidate is not null then
+ if not exists(select 1 from public.bookings other where other.worker_id=candidate and other.status in ('assigned','en_route','in_progress') and tstzrange(other.starts_at,other.starts_at+make_interval(mins=>other.minutes),'[)') && tstzrange(greatest(b.starts_at,now()),greatest(b.starts_at,now())+make_interval(mins=>b.minutes),'[)')) then
+ update public.bookings set worker_id=candidate,status='assigned',starts_at=greatest(b.starts_at,now()) where id=b.id; n:=n+1;
+ end if; end if;
+ end loop; return n;
+end; $function$
+;
