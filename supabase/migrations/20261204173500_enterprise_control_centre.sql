@@ -17,6 +17,9 @@ grant select on public.peak_prices to anon,authenticated;
 create policy public_peak_read on public.peak_prices for select to anon,authenticated using(enabled and exists(select 1 from public.zones z where z.id=zone_id and z.enabled) and exists(select 1 from public.services s where s.slug=service_slug and s.active));
 create policy admin_peak_read on public.peak_prices for select to authenticated using((select homehelp_private.current_role())='super_admin');
 alter table public.services add column image_slug text check(image_slug in ('hourly-help','bathroom','fridge','pack-unpack','utensils','kitchen-prep','dust-wipe','sweep-mop','pre-party','wardrobe','after-party','iron-fold','window','laundry','kitchen-cleaning','balcony','fan','cabinet','plant-care','car-surface'));
+alter table public.services add column image_path text check(image_path ~ '^[0-9a-f-]{36}[.]webp$');
+insert into storage.buckets(id,name,public,file_size_limit,allowed_mime_types) values('service-images','service-images',true,262144,array['image/webp']);
+create policy homehelp_service_photo_upload on storage.objects for insert to authenticated with check(bucket_id='service-images' and (select homehelp_private.current_role())='super_admin' and name ~ '^[0-9a-f-]{36}[.]webp$');
 -- Private tables inaccessible to client roles, including future default grants.
 do $$declare n text;begin foreach n in array array['crm_notes','incidents','expenses','attendance','notifications','campaigns','client_errors'] loop execute format('alter table homehelp_private.%I enable row level security',n);execute format('revoke all on homehelp_private.%I from public,anon,authenticated',n);end loop;end;$$;
 alter table public.bookings add column coupon_code text check(coupon_code ~ '^[A-Z0-9_-]{3,24}$');
@@ -117,10 +120,17 @@ begin
  if d>current_date then raise exception 'Expense date cannot be in future';end if;
  insert into homehelp_private.expenses(category,amount_paise,description,expense_date,actor) values(payload->>'category',(payload->>'amount_paise')::bigint,trim(payload->>'description'),d,uid) returning id into target;
  when 'services' then
- select coalesce(jsonb_agg(to_jsonb(x)),'[]'::jsonb) into v from (select slug,name,category,description,active,image_slug from public.services order by active desc,name)x;return v;
+ select coalesce(jsonb_agg(to_jsonb(x)),'[]'::jsonb) into v from (select slug,name,category,description,active,image_slug,image_path from public.services order by active desc,name)x;return v;
  when 'save_service' then
- v_slug:=payload->>'slug';if length(trim(payload->>'name')) not between 2 and 80 or length(coalesce(payload->>'description',''))>1000 then raise exception 'Invalid service text';end if;
- update public.services set name=trim(payload->>'name'),description=coalesce(payload->>'description',''),active=(payload->>'active')::boolean,image_slug=nullif(payload->>'image_slug','') where services.slug=v_slug and services.slug in ('hourly-help','bathroom','fridge','pack-unpack','utensils','kitchen-prep','dust-wipe','sweep-mop','pre-party','wardrobe','after-party','iron-fold','window','laundry','kitchen-cleaning','balcony','fan','cabinet','plant-care','car-surface');if not found then raise exception 'Supported service not found';end if;
+ v_slug:=payload->>'slug';
+ if coalesce(length(trim(payload->>'name')),0) not between 2 and 80 or length(coalesce(payload->>'description',''))>1000 or (payload ? 'category' and payload->>'category' not in ('Home care','Cleaning','Kitchen','Laundry','Other')) then raise exception 'Invalid service text';end if;
+ if nullif(payload->>'image_path','') is not null and not exists(select 1 from storage.objects o where o.bucket_id='service-images' and o.name=payload->>'image_path') then raise exception 'Uploaded image not found';end if;
+ if v_slug ~ '^custom-[a-z0-9]+(-[a-z0-9]+)*$' and length(v_slug)<=64 then
+  if (payload->>'active')::boolean and (length(trim(coalesce(payload->>'description','')))<10 or (nullif(payload->>'image_path','') is null and nullif(payload->>'image_slug','') is null)) then raise exception 'Published service needs description and photo';end if;
+  insert into public.services(slug,name,category,description,active,image_slug,image_path) values(v_slug,trim(payload->>'name'),payload->>'category',coalesce(payload->>'description',''),(payload->>'active')::boolean,nullif(payload->>'image_slug',''),nullif(payload->>'image_path','')) on conflict(slug) do update set name=excluded.name,category=excluded.category,description=excluded.description,active=excluded.active,image_slug=excluded.image_slug,image_path=excluded.image_path;
+ else
+  update public.services set name=trim(payload->>'name'),category=coalesce(payload->>'category',category),description=coalesce(payload->>'description',''),active=(payload->>'active')::boolean,image_slug=nullif(payload->>'image_slug',''),image_path=nullif(payload->>'image_path','') where services.slug=v_slug and services.slug in ('hourly-help','bathroom','fridge','pack-unpack','utensils','kitchen-prep','dust-wipe','sweep-mop','pre-party','wardrobe','after-party','iron-fold','window','laundry','kitchen-cleaning','balcony','fan','cabinet','plant-care','car-surface');if not found then raise exception 'Supported service not found';end if;
+ end if;
  when 'roles' then
  select coalesce(jsonb_agg(to_jsonb(x)),'[]'::jsonb) into v from (select id,email,coalesce(raw_app_meta_data->>'role','customer') as role from auth.users where q='' or email ilike '%'||q||'%' order by created_at desc,id limit 30 offset offset_n)x;return v;
  when 'set_role' then
@@ -163,7 +173,7 @@ create or replace function public.price_booking() returns trigger language plpgs
 declare rate integer; peak integer; local_hour integer;
 begin
  if cardinality(new.task_slugs)>20 or cardinality(new.task_slugs)<>(select count(distinct x) from unnest(new.task_slugs) x) then raise exception 'Invalid task selection'; end if;
- if exists(select 1 from unnest(new.task_slugs) x where x in ('hourly-help','wardrobe','cabinet','plant-care','car-surface') or not exists(select 1 from public.services s where s.slug=x and s.active)) then raise exception 'Select specialised tasks separately'; end if;
+ if exists(select 1 from unnest(new.task_slugs) x where x in ('hourly-help','wardrobe','cabinet','plant-care','car-surface') or x like 'custom-%' or not exists(select 1 from public.services s where s.slug=x and s.active)) then raise exception 'Select specialised tasks separately'; end if;
  if cardinality(new.task_slugs)>0 and new.service_slug<>'hourly-help' then raise exception 'Multiple tasks require hourly help'; end if;
  if not exists(select 1 from public.zones where id=new.zone_id and enabled) then raise exception 'Area not serviceable'; end if;
  if not exists(select 1 from public.services where slug=new.service_slug and active) then raise exception 'Service unavailable'; end if;

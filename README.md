@@ -52,3 +52,6 @@ Admin-managed shifts now use the same overlap guard as professional-created shif
 Mobile homepage uses compact locality selection, separate instant/scheduled entry cards, recurring visits, existing local service photography and truthful onboarding requirements. No competitor branding, fabricated ratings, guaranteed arrival times or unapproved pass pricing. Fixed a duplicated network exception handler detected by CI.
 
 Enterprise health now reads actual database and dispatch cron status, recent failed runs, overdue requests and sanitized browser errors. Forecast adds a seven-day weekday baseline using the last eight complete weeks. Full hosting/network monitoring, granular permissions, arbitrary image uploads and external notification delivery remain outstanding.
+
+### Dynamic catalog management
+Super-admin can create custom standalone services, edit listing details and publish/unpublish. Custom routes resolve via `/services/?service=custom-name`; checkout reads live active services. Original bundled photos remain in GitHub. Newly uploaded operational photos go to the dedicated Supabase Storage bucket (WebP, 256 KB, super-admin insert only, immutable keys). Dynamic services require configured locality tariffs, compensation and verified skills. Actual HTTP upload testing remains required.
