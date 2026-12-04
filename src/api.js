@@ -1,0 +1,20 @@
+const BASE = 'https://sapwfzxaflwpxliwixxn.supabase.co';
+const KEY = 'sb_publishable_H0OZboIGN-oZ8c01y3FOcw_bziBVzX7';
+let session = null;
+try { session = JSON.parse(sessionStorage.getItem('homehelp-session') || 'null'); } catch {}
+export const getSession = () => session;
+function save(value){session=value; if(value) sessionStorage.setItem('homehelp-session',JSON.stringify(value));else sessionStorage.removeItem('homehelp-session');}
+async function request(path,opts={},token){
+ const response=await fetch(BASE+path,{...opts,headers:{apikey:KEY,Authorization:'Bearer '+(token||KEY),'Content-Type':'application/json',...(opts.headers||{})},signal:AbortSignal.timeout(12000)});
+ const raw=await response.text();let data=null;try{data=raw?JSON.parse(raw):null}catch{}
+ if(!response.ok)throw new Error(data?.msg||data?.message||data?.error_description||'Request failed. Please retry.');
+ return data;
+}
+export async function auth(email,password,signup=false){
+ const data=await request('/auth/v1/'+(signup?'signup':'token?grant_type=password'),{method:'POST',body:JSON.stringify({email,password})});
+ if(data.access_token)save(data);return data;
+}
+export async function signout(){try{if(session)await request('/auth/v1/logout',{method:'POST'},session.access_token)}finally{save(null)}}
+async function token(){if(!session)return KEY;if(session.expires_at*1000<Date.now()+30000){try{save(await request('/auth/v1/token?grant_type=refresh_token',{method:'POST',body:JSON.stringify({refresh_token:session.refresh_token})}))}catch(e){save(null);throw new Error('Session expired. Please sign in again.')}}return session.access_token;}
+export async function read(table,query='select=*'){return request('/rest/v1/'+table+'?'+query,{},await token())}
+export async function insert(table,body){if(!session)throw new Error('Please sign in first.');return request('/rest/v1/'+table,{method:'POST',headers:{Prefer:'return=representation'},body:JSON.stringify(body)},await token())}

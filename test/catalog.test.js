@@ -1,0 +1,1 @@
+import test from 'node:test';import assert from 'node:assert/strict';import {catalog} from '../src/catalog.js';test('20 unique services',()=>{assert.equal(catalog.length,20);assert.equal(new Set(catalog.map(x=>x.slug)).size,20);assert(catalog.every(x=>x.slug&&x.name&&x.category));});

@@ -1,1 +1,14 @@
-# homehelp-os
+# HomeHelp OS
+Independent household-help platform inspired by the service model of Pronto. Original brand, code and assets. GitHub is the only source of truth; no Vercel deployment yet.
+
+## Run
+No framework or dependencies in this initial version. Node 22: `npm run check` and `npm test`. Serve repository root using `python3 -m http.server 8000` and open localhost:8000.
+
+## Architecture
+Static ES modules + Supabase Auth and PostgREST. The client contains only the project publishable key, never privileged keys. Database project: sapwfzxaflwpxliwixxn. All writes constrained by RLS. Public catalogue and coverage fallback never accepts bookings while unavailable. Use email/password auth until phone OTP provider is configured.
+
+## Implemented
+10 public/role pages; 20 services; search/filter; hourly multi-task request; 30–480 minute options; instant/scheduled/daily/weekly request modes; account and request history; worker applications; support tickets; read-only role-gated operations overview; service coverage; PWA shell; CI checks. Local SVG illustrations are placeholders pending original photography.
+
+## Not production-ready
+No active zones or real prices; no automatic dispatch, worker assignment, recurrence scheduler, payment, cancellation, rescheduling, ratings, KYC verification workflow, full admin controls, legal policies, or authenticated browser verification. No claimed arrival SLA or fabricated reviews. Admin role assignment must be server-controlled. Supabase migrations already applied remotely; reproducible SQL export still required. Do not connect other projects' DBs or modify their deployments.
