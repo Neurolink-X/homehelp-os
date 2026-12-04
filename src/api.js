@@ -15,6 +15,9 @@ export async function auth(email,password,signup=false){
  if(data.access_token)save(data);return data;
 }
 export async function signout(){try{if(session)await request('/auth/v1/logout',{method:'POST'},session.access_token)}finally{save(null)}}
-async function token(){if(!session)return KEY;if(session.expires_at*1000<Date.now()+30000){try{save(await request('/auth/v1/token?grant_type=refresh_token',{method:'POST',body:JSON.stringify({refresh_token:session.refresh_token})}))}catch(e){save(null);throw new Error('Session expired. Please sign in again.')}}return session.access_token;}
+let refreshing;
+async function token(){if(!session)return KEY;if(session.expires_at*1000<Date.now()+30000){try{if(!refreshing)refreshing=request('/auth/v1/token?grant_type=refresh_token',{method:'POST',body:JSON.stringify({refresh_token:session.refresh_token})}).then(save).finally(()=>{refreshing=null});await refreshing}catch(e){save(null);throw new Error('Session expired. Please sign in again.')}}return session.access_token;}
 export async function read(table,query='select=*'){return request('/rest/v1/'+table+'?'+query,{},await token())}
 export async function insert(table,body){if(!session)throw new Error('Please sign in first.');return request('/rest/v1/'+table,{method:'POST',headers:{Prefer:'return=representation'},body:JSON.stringify(body)},await token())}
+
+export async function operation(action,target=null,value=null,payload={}){if(!session)throw new Error('Please sign in first.');return request('/rest/v1/rpc/homehelp_operation',{method:'POST',body:JSON.stringify({action,target,value,payload})},await token());}

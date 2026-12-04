@@ -12,3 +12,6 @@ Static ES modules + Supabase Auth and PostgREST. The client contains only the pr
 
 ## Not production-ready
 No active zones or real prices; no automatic dispatch, worker assignment, recurrence scheduler, payment, cancellation, rescheduling, ratings, KYC verification workflow, full admin controls, legal policies, or authenticated browser verification. No claimed arrival SLA or fabricated reviews. Admin role assignment must be server-controlled. Both applied Supabase migrations are tracked in supabase/migrations. Do not connect other projects' DBs or modify their deployments.
+
+## P0 iteration
+Reference-led mobile layout, all twenty service detail routes, session cart, checkout, locality demand, professional slot/job workspace, admin approval/queue/support controls, super-admin rates/zones/audit, booking event timeline and cancellation/reschedule/stop-repeat commands. Cron is configured on the dedicated database. Payment collection and verified supply/pricing are not configured. Images remain provisional; no third-party image URLs. Full authenticated browser and concurrency validation still required. Role grants remain trusted server operations.
