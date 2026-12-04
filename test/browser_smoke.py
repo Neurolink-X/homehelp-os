@@ -6,6 +6,7 @@ from http.server import ThreadingHTTPServer, SimpleHTTPRequestHandler
 from threading import Thread
 from concurrent.futures import ThreadPoolExecutor
 from urllib.request import urlopen
+from pathlib import Path
 from playwright.sync_api import sync_playwright
 
 class Smoke(unittest.TestCase):
@@ -220,6 +221,47 @@ class Smoke(unittest.TestCase):
         self.assertEqual(page.locator("[data-tab=customers]").count(),0)
         self.assertEqual(page.locator("[data-form=expense]").count(),0)
         self.assertEqual(page.locator("[data-tab=finance]").count(),1)
+
+    def test_responsive_routes_and_public_footer(self):
+        routes=["/","/services/","/services/bathroom/","/book/","/cart/","/cities/","/how-it-works/","/faq/","/account/","/professionals/","/support/","/locality/","/privacy/","/terms/","/cancellation/"]
+        routes+=['/'+str(p.parent)+'/' for p in Path('services').glob('*/index.html') if str(p.parent)!='services/bathroom']
+        for width in (320,390,768,1024,1440):
+            page,_=self.setup_page(width=width)
+            for route in routes:
+                page.goto(self.url+route)
+                page.locator("main .wrap").wait_for()
+                self.assertTrue(page.evaluate("document.documentElement.scrollWidth <= innerWidth + 1"),(width,route))
+                self.assertEqual(page.locator('footer a[href="/admin/"],footer a[href="/super-admin/"]').count(),0)
+        page,_=self.setup_page(width=320)
+        page.goto(self.url+"/")
+        page.locator('[data-guide="2"]').click()
+        self.assertIn("Send request",page.locator("[data-guide-screen]").inner_text())
+        page.locator("[data-install]").first.click()
+        page.locator("#install-help").wait_for()
+        page.get_by_role("button",name="Close").click()
+
+    def test_responsive_staff_tabs(self):
+        for width in (320,768,1440):
+            page,_=self.setup_page("super_admin",width)
+            page.goto(self.url+"/super-admin/")
+            page.locator("[data-tab=overview]").wait_for()
+            tabs=page.locator("[data-tab]").evaluate_all("(els)=>els.map(e=>e.dataset.tab)")
+            for tab in tabs:
+                page.locator('[data-tab="'+tab+'"]').click()
+                page.locator('[data-tab="'+tab+'"][aria-current="true"]').wait_for()
+                if tab in ("workers","supply","support","pricing","zones","audit"):
+                    panel=page.locator('[data-legacy-tab="'+tab+'"]')
+                    panel.wait_for()
+                    self.assertTrue(panel.inner_text().strip(),(width,tab))
+                else:
+                    page.locator("#ops-view").wait_for()
+                    page.locator("#ops-view > p[role=status]").wait_for(state="detached")
+                    self.assertNotIn("Unable to load this module",page.locator("#ops-view").inner_text(),(width,tab))
+                self.assertTrue(page.evaluate("document.documentElement.scrollWidth <= innerWidth + 1"),(width,tab))
+            worker,_=self.setup_page("professional",width)
+            worker.goto(self.url+"/worker/")
+            worker.locator("#slot-form").wait_for()
+            self.assertTrue(worker.evaluate("document.documentElement.scrollWidth <= innerWidth + 1"),width)
 
     def test_original_service_images(self):
         page,_=self.setup_page()
