@@ -46,6 +46,7 @@ class Smoke(unittest.TestCase):
                 action=r.request.post_data_json.get("action")
                 if action=="overview": payload={"requested":2,"active":1,"completed":3,"pending_workers":1,"approved_workers":1,"open_tickets":0,"open_incidents":0,"enabled_zones":1}
                 elif action=="health": payload={"database":"reachable","dispatch_job":{"active":True,"last_status":"succeeded"},"failed_runs_24h":0,"old_requests":0,"client_errors_24h":0}
+                elif action=="finance_report": payload=[{"report_date":"2026-12-04","visits":1,"gross":15000,"earnings":10000,"expenses":1000,"referral_rewards":0,"contribution":4000}]
                 elif action=="finance": payload={"gross":15000,"earnings":10000,"expenses":1000,"records":[]}
                 elif action=="coupon_quote": payload={"discount_paise":2000}
                 elif action=="referral_summary": payload={"active":True,"code":"A"*32,"invited":0,"qualified":0,"reward_paise":0,"claimed":False}
@@ -57,6 +58,7 @@ class Smoke(unittest.TestCase):
             elif "/rest/v1/services" in url:
                 with open("src/catalog.js") as f:
                     payload=[dict(x,active=True,image_slug=x["slug"]) for x in json.loads(f.read().split("=",1)[1].strip().rstrip(";"))]
+                if role=="catalog-qa": payload.append({"slug":"custom-test","name":"Custom household service","category":"Other","description":"Original standalone service","active":True,"image_slug":"bathroom"})
             elif "/rest/v1/service_prices" in url: payload=[{"zone_id":"z1","service_slug":"hourly-help","minutes":60,"price_paise":12000,"enabled":True},{"zone_id":"z1","service_slug":"bathroom","minutes":60,"price_paise":15000,"enabled":True}]
             elif "/rest/v1/customer_addresses" in url and role=="customer":
                 payload=[{"id":"address1","label":"Home","zone_id":"z1","address":"Fictional saved address for QA"}]
@@ -192,6 +194,22 @@ class Smoke(unittest.TestCase):
             self.assertEqual(page.locator("#mode").input_value(),mode)
             self.assertEqual(page.locator("#time").is_visible(),mode!="instant")
             self.assertEqual(page.locator("#repeatLabel").is_visible(),mode=="recurring")
+
+    def test_dynamic_service_details(self):
+        page,_=self.setup_page("catalog-qa")
+        page.goto(self.url+"/services/?service=custom-test")
+        page.get_by_role("heading",name="Custom household service").wait_for()
+        page.locator("#custom-book").click()
+        page.locator("#service").wait_for()
+        self.assertEqual(page.locator("#service").input_value(),"custom-test")
+        self.assertEqual(page.locator("#mode").input_value(),"scheduled")
+
+    def test_finance_report(self):
+        page,_=self.setup_page("super_admin",1280)
+        page.goto(self.url+"/super-admin/")
+        page.locator("[data-tab=finance]").click()
+        page.locator('[data-form=finance_report] button').click()
+        page.locator("#finance-report").get_by_text("Export financial CSV").wait_for()
 
     def test_original_service_images(self):
         page,_=self.setup_page()

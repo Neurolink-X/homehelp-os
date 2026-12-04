@@ -78,7 +78,7 @@ begin
   select coalesce(jsonb_agg(to_jsonb(x)),'[]'::jsonb) into v from (select id,title,body,created_at from homehelp_private.notifications where published and audience in ('all',case when r='professional' then 'professional' else 'customer' end) order by created_at desc limit 30)x;return v;
  end if;
  if r not in ('admin','super_admin') then raise exception 'Admin permission required';end if;
- if action in ('finance','expense','services','save_service','roles','set_role','peak','set_peak','campaigns','save_campaign','errors','health','notifications','save_notification','publish_notification') and r<>'super_admin' then raise exception 'Super admin permission required';end if;
+ if action in ('finance','finance_report','expense','services','save_service','roles','set_role','peak','set_peak','campaigns','save_campaign','errors','health','notifications','save_notification','publish_notification') and r<>'super_admin' then raise exception 'Super admin permission required';end if;
  target:=nullif(payload->>'id','')::uuid;
  case action
  when 'overview' then
@@ -114,6 +114,17 @@ begin
  when 'mark_attendance' then
  if not exists(select 1 from public.worker_applications w where w.user_id=target and status='approved') or d>(now() at time zone 'Asia/Kolkata')::date then raise exception 'Invalid attendance record';end if;
  insert into homehelp_private.attendance(worker_id,work_date,status,note,actor) values(target,d,payload->>'status',left(payload->>'note',500),uid) on conflict(worker_id,work_date) do update set status=excluded.status,note=excluded.note,actor=excluded.actor;
+ when 'finance_report' then
+ if (payload->>'from')::date is null or (payload->>'to')::date is null or (payload->>'from')::date>(payload->>'to')::date or (payload->>'to')::date-(payload->>'from')::date>365 or (payload->>'to')::date>d then raise exception 'Choose a valid date range up to 366 days';end if;
+ select coalesce(jsonb_agg(to_jsonb(x) order by x.report_date),'[]'::jsonb) into v from (
+ with days as (select g::date as report_date from generate_series((payload->>'from')::date,(payload->>'to')::date,interval '1 day') g),
+ completed as (select b.id,b.total_paise,(min(ev.created_at) at time zone 'Asia/Kolkata')::date as report_date from public.bookings b join public.booking_events ev on ev.booking_id=b.id and ev.event='completed' where b.status='completed' and ev.created_at>=((payload->>'from')::date::timestamp at time zone 'Asia/Kolkata') and ev.created_at<(((payload->>'to')::date+1)::timestamp at time zone 'Asia/Kolkata') group by b.id,b.total_paise),
+ revenue as (select report_date,count(*) as visits,sum(total_paise) as gross from completed group by report_date),
+ wages as (select (created_at at time zone 'Asia/Kolkata')::date as report_date,sum(earning_paise) as earnings from public.professional_earnings where created_at>=((payload->>'from')::date::timestamp at time zone 'Asia/Kolkata') and created_at<(((payload->>'to')::date+1)::timestamp at time zone 'Asia/Kolkata') group by 1),
+ costs as (select expense_date as report_date,sum(amount_paise) as expenses from homehelp_private.expenses where expense_date between (payload->>'from')::date and (payload->>'to')::date group by 1),
+ rewards as (select (qualified_at at time zone 'Asia/Kolkata')::date as report_date,sum(reward_paise) as referral_rewards from homehelp_private.referral_attributions where qualified_at>=((payload->>'from')::date::timestamp at time zone 'Asia/Kolkata') and qualified_at<(((payload->>'to')::date+1)::timestamp at time zone 'Asia/Kolkata') group by 1)
+ select days.report_date,coalesce(revenue.visits,0) as visits,coalesce(revenue.gross,0) as gross,coalesce(wages.earnings,0) as earnings,coalesce(costs.expenses,0) as expenses,coalesce(rewards.referral_rewards,0) as referral_rewards,coalesce(revenue.gross,0)-coalesce(wages.earnings,0)-coalesce(costs.expenses,0)-coalesce(rewards.referral_rewards,0) as contribution from days left join revenue using(report_date) left join wages using(report_date) left join costs using(report_date) left join rewards using(report_date)
+ )x;return v;
  when 'finance' then
  return jsonb_build_object('gross',(select coalesce(sum(b.total_paise),0) from public.bookings b where b.status='completed' and exists(select 1 from public.booking_events ev where ev.booking_id=b.id and ev.event='completed' and ev.created_at>=now()-interval '30 days')),'earnings',(select coalesce(sum(earning_paise),0) from public.professional_earnings where created_at>=now()-interval '30 days'),'referral_rewards',(select coalesce(sum(reward_paise),0) from homehelp_private.referral_attributions where qualified_at>=now()-interval '30 days'),'expenses',(select coalesce(sum(amount_paise),0) from homehelp_private.expenses where expense_date>=d-29 and expense_date<=d),'records',(select coalesce(jsonb_agg(to_jsonb(x)),'[]'::jsonb) from (select id,category,amount_paise,description,expense_date from homehelp_private.expenses order by expense_date desc,created_at desc limit 30)x));
  when 'expense' then

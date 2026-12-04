@@ -55,3 +55,5 @@ Enterprise health now reads actual database and dispatch cron status, recent fai
 
 ### Dynamic catalog management
 Super-admin can create custom standalone services, edit listing details and publish/unpublish. Custom routes resolve via `/services/?service=custom-name`; checkout reads live active services. Original bundled photos remain in GitHub. Newly uploaded operational photos go to the dedicated Supabase Storage bucket (WebP, 256 KB, super-admin insert only, immutable keys). Dynamic services require configured locality tariffs, compensation and verified skills. Actual HTTP upload testing remains required.
+
+Financial reporting supports an inclusive custom IST date range up to 366 days, daily completed-visit revenue, earnings, expenses, referral obligations, estimated contribution and CSV export. Reports are accrual estimates, not tax or cash-settlement statements. Regression fixtures cover date bounds and unauthorized reads.
