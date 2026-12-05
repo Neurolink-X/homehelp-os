@@ -71,6 +71,15 @@
           "value": "public, max-age=31536000, immutable"
         }
       ]
+    },
+    {
+      "source": "/(account|admin|super-admin|worker|book|cart|privacy|terms|cancellation)(/.*)?",
+      "headers": [
+        {
+          "key": "X-Robots-Tag",
+          "value": "noindex, follow"
+        }
+      ]
     }
   ],
   "buildCommand": "npm run build",
