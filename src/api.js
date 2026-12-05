@@ -229,3 +229,5 @@ export async function openKyc(path){if(!/^[0-9a-f-]{36}\/[0-9a-f-]{36}\.(jpg|png
 export async function pushRegistration(action,payload={}){if(!session)throw Error('Sign in required.');return request('/rest/v1/rpc/homehelp_push_registration',{method:'POST',body:JSON.stringify({action,payload})},await token());}
 
 export async function customerPayment(action,payload={}){if(!session)throw Error('Sign in required.');return request('/rest/v1/rpc/homehelp_customer_payment',{method:'POST',body:JSON.stringify({action,payload})},await token());}
+
+export async function launchDesk(action,payload={}){if(!session)throw Error('Sign in required.');return request('/rest/v1/rpc/homehelp_launch_desk',{method:'POST',body:JSON.stringify({action,payload})},await token());}

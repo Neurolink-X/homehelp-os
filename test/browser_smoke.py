@@ -107,6 +107,10 @@ class Smoke(unittest.TestCase):
                     payload={"ok":True}
             elif "/rpc/homehelp_push_registration" in url:
                 payload={}
+            elif "/rpc/homehelp_launch_desk" in url:
+                req=r.request.post_data_json
+                if req["action"]=="inquiries": payload=[]
+                else: payload={"ok":True}
             elif "/rpc/homehelp_operations_plus" in url:
                 req=r.request.post_data_json
                 action=req["action"]
@@ -415,8 +419,9 @@ class Smoke(unittest.TestCase):
         page,state=self.setup_page("admin",1280)
         page.goto(self.url+"/admin/")
         page.locator("[data-tab=workers]").click()
-        page.locator("[data-verified-skill][value=hourly-help]").check()
-        page.locator("[data-op=approve_worker]").click()
+        page.locator("#ops-view [data-app] fieldset input[value=hourly-help]").check()
+        page.once("dialog",lambda d:d.accept())
+        page.locator("#ops-view [data-review=approve_worker]").click()
         page.wait_for_timeout(300)
         self.assertTrue(any(x["action"]=="approve_worker" and x["payload"]["skills"]==["hourly-help"] for x in state["operations"]))
         page.goto(self.url+"/super-admin/")
