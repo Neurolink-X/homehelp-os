@@ -51,5 +51,5 @@ if exists(select 1 from public.bookings where id=b) then raise exception 'Comple
 if not exists(select 1 from jsonb_array_elements(public.homehelp_booking_sync('worker')) r where r->>'id'=b::text and r->>'status'='completed' and r->>'address' is null) then raise exception 'Redacted history missing';end if;
 execute 'reset role';
 if not exists(select 1 from public.professional_earnings where booking_id=b and worker_id=w) then raise exception 'Completion earnings missing';end if;
-end;$;
+end;$$;
 rollback;
