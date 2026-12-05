@@ -110,7 +110,10 @@ class Smoke(unittest.TestCase):
             elif "/rest/v1/customer_preferences" in url and role=="customer":
                 payload=[{"default_address_id":"address1","preferred_mode":"scheduled","preferred_minutes":60}]
             elif "/rest/v1/public_testimonials" in url: payload=state.get("testimonials",[])
-            elif "/rest/v1/zones" in url: payload=[] if state.get("no_zones") else [{"id":"z1","city":"QA City","pincode":"999998","enabled":True}]
+            elif "/rest/v1/zones" in url:
+                if state.get("no_zones"): payload=[]
+                elif state.get("only_scoped_zone") and "pincode=eq." not in url: payload=[]
+                else: payload=[{"id":"z1","city":"QA City","pincode":"999998","enabled":True}]
             elif "/rest/v1/bookings" in url:
                 if method=="POST":
                     body=r.request.post_data_json
@@ -573,6 +576,21 @@ class Smoke(unittest.TestCase):
         self.assertEqual(len(state["localities"]),1)
         self.assertEqual(len(state["bookings"]),0)
         self.assertTrue(page.evaluate("document.documentElement.scrollWidth<=innerWidth+1"))
+
+    def test_checkout_scoped_pin_outside_initial_zone_list(self):
+        page,state=self.setup_page(width=390)
+        state["only_scoped_zone"]=True
+        page.goto(self.url+"/book/")
+        page.locator("#checkout-pin").fill("999998")
+        page.locator("#check-booking-pin").click()
+        page.locator("#price").get_by_text("₹120.00",exact=False).wait_for()
+        self.assertEqual(page.locator("#checkout-city").input_value(),"QA City")
+        self.assertEqual(page.locator("#booking-zone").input_value(),"z1")
+        page.locator("#checkout-pin").fill("411001")
+        self.assertEqual(page.locator("#checkout-city").input_value(),"")
+        page.locator("#check-booking-pin").click()
+        page.locator("#checkout-reason").get_by_text("not taking online bookings",exact=False).wait_for()
+        self.assertNotIn("QA+City",page.locator("#assist-booking").get_attribute("href"))
 
     def test_unlisted_checkout_city_and_confirmed_zone(self):
         page,state=self.setup_page(width=390)
