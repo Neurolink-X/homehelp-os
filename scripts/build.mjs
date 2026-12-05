@@ -1,6 +1,7 @@
 import {mkdir,copyFile,readdir,rm,stat,readFile,writeFile} from 'node:fs/promises';
 import {join,extname} from 'node:path';
 import {createHash} from 'node:crypto';
+import {seoHTML,sitemap,robots} from './seo.mjs';
 const dirs=['account','admin','assets','book','cancellation','cart','cities','faq','how-it-works','locality','privacy','professionals','services','src','super-admin','support','terms','worker'];
 const root=['index.html','manifest.webmanifest','sw.js'];
 const allowed=new Set(['.html','.css','.js','.svg','.webp','.avif','.png','.jpg','.jpeg','.webmanifest','.ico']);
@@ -8,7 +9,7 @@ const output='dist';
 const modules=(await readdir('src')).filter(n=>n.endsWith('.js')).sort();
 const uiFiles=['assets/style.css',...modules.map(n=>'src/'+n)];
 const hash=createHash('sha256');
-for(const path of [...uiFiles,'sw.js','scripts/build.mjs']){hash.update(path+'\0');hash.update(await readFile(path));hash.update('\0');}
+for(const path of [...uiFiles,'sw.js','scripts/build.mjs','scripts/seo.mjs']){hash.update(path+'\0');hash.update(await readFile(path));hash.update('\0');}
 const release=hash.digest('hex').slice(0,24),releaseDir='release/'+release;
  // Preload only the static dependency graph; private dashboards remain lazy.
  const staticGraph=new Set();
@@ -31,7 +32,7 @@ async function copy(path){
  if(info.isDirectory()){await mkdir(join(output,path),{recursive:true});for(const name of await readdir(path,{withFileTypes:true})){if(name.isSymbolicLink()||name.name.startsWith('.'))throw Error('Unexpected entry in public tree: '+name.name);await copy(join(path,name.name));}return;}
  if(!info.isFile()||!allowed.has(extname(path)))throw Error('Unexpected public file: '+path);
  if(extname(path)==='.html'){
-  const html=await readFile(path,'utf8');
+  const html=seoHTML(await readFile(path,'utf8'),path);
   if(!html.includes('href="/assets/style.css"')||!html.includes('src="/src/app.js"'))throw Error('Missing shared UI entry: '+path);
   const result=html.replace('href="/assets/style.css"','href="/'+releaseDir+'/style.css"').replace('src="/src/app.js"','src="/'+releaseDir+'/app.js"').replace('</head>','<meta name="homehelp-release" content="'+release+'"><link rel="preconnect" href="https://sapwfzxaflwpxliwixxn.supabase.co" crossorigin>'+moduleHints+'</head>');
   const htmlOutput=path==='index.html'?result.replace('</head>','<link rel="preload" as="image" type="image/avif" href="/assets/professional-1fd821e8.avif" fetchpriority="high"></head>'):result;
@@ -45,6 +46,7 @@ async function copy(path){
 for(const path of [...root,...dirs])await copy(path);
 await mkdir(join(output,releaseDir),{recursive:true});
 for(const path of uiFiles){await copyFile(path,join(output,releaseDir,path.split('/').pop()));bytes+=(await stat(path)).size;count++;}
-const offline='<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>HomeHelp offline</title><link rel="stylesheet" href="/'+releaseDir+'/style.css"></head><body><main class="wrap"><section class="intro"><h1>You are offline</h1><p>Reconnect to check availability, prices and bookings.</p><a class="btn" href="/">Try again</a></section></main></body></html>';
+const offline='<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>HomeHelp offline</title><meta name="robots" content="noindex, nofollow"><link rel="stylesheet" href="/'+releaseDir+'/style.css"></head><body><main class="wrap"><section class="intro"><h1>You are offline</h1><p>Reconnect to check availability, prices and bookings.</p><a class="btn" href="/">Try again</a></section></main></body></html>';
 await writeFile(join(output,'offline.html'),offline);bytes+=Buffer.byteLength(offline);count++;
+for(const [path,content] of [['sitemap.xml',sitemap()],['robots.txt',robots()]]){await writeFile(join(output,path),content);bytes+=Buffer.byteLength(content);count++;}
 console.log('Public build: '+count+' files, '+bytes+' bytes. Internal migrations and tests excluded.');
