@@ -63,6 +63,30 @@ class Smoke(unittest.TestCase):
                 if "/auth/v1/token" in url or "/auth/v1/verify" in url: payload=dict(self.session,user=dict(self.session["user"],app_metadata={"role":state["role"]}))
                 elif "/auth/v1/user" in url: payload=dict(self.session["user"],app_metadata={"role":state["role"]})
                 else: payload={}
+            elif "/rpc/homehelp_partner_control" in url:
+                req=r.request.post_data_json
+                action=req["action"]
+                data=req.get("payload",{})
+                if action=="my_status":
+                    payload={"suspended":False,"documents":[],"payments":[{"booking_id":"b1","due_paise":7000,"paid_at":None}],"events":[] if state.get("notice_read") else [{"id":1,"message":"Your professional application is approved.","kind":"application","read_at":None}]}
+                elif action=="read_notice":
+                    state["notice_read"]=True
+                    payload={"ok":True}
+                elif action=="workers":
+                    payload=[{"user_id":"w1","full_name":"QA Professional","city":"QA City","status":"rejected" if state.get("suspended") else "approved","hold_reason":"QA hold" if state.get("suspended") else None}]
+                elif action=="suspend":
+                    state["suspended"]=True
+                    payload={"ok":True}
+                elif action=="reinstate":
+                    state["suspended"]=False
+                    payload={"ok":True}
+                elif action=="settlements":
+                    payload=[{"booking_id":"b1","full_name":"QA Professional","due_paise":7000,"paid_at":"2026-12-05T03:00:00Z" if state.get("settled") else None,"reference":"QA-12345"}]
+                elif action=="record_payment":
+                    state["settled"]=data["confirmed"]
+                    payload={"ok":True}
+            elif "/rpc/homehelp_push_registration" in url:
+                payload={}
             elif "/rpc/homehelp_operations_plus" in url:
                 req=r.request.post_data_json
                 action=req["action"]
@@ -1432,6 +1456,28 @@ class Smoke(unittest.TestCase):
         page.get_by_role("button",name="Record incentive").click()
         page.get_by_text("Incentive recorded; payout not processed.",exact=True).wait_for()
         self.assertEqual(state["incentive"]["amount_paise"],5000)
+
+    def test_partner_private_controls_and_settlement(self):
+        worker,state=self.setup_page("professional",390)
+        worker.goto(self.url+"/worker/")
+        worker.locator("#partner-verification").get_by_text("Verification & payments",exact=True).wait_for()
+        worker.locator("#partner-verification").get_by_role("button",name="Mark read").click()
+        worker.locator("#partner-verification").get_by_text("No notifications.",exact=True).wait_for()
+        self.assertTrue(state["notice_read"])
+        staff,admin_state=self.setup_page("super_admin",390)
+        staff.goto(self.url+"/super-admin/?section=partner-security")
+        staff.locator("#ops-view").get_by_role("button",name="Suspend",exact=True).click()
+        staff.locator("[data-detail] [name=reason]").fill("QA test hold")
+        staff.locator("[data-detail]").get_by_role("button",name="Confirm",exact=True).click()
+        staff.locator("#ops-view").get_by_role("button",name="Return to onboarding").wait_for()
+        self.assertTrue(admin_state["suspended"])
+        staff.locator("[data-tab=settlements]").click()
+        staff.get_by_role("button",name="Record external payment").click()
+        staff.locator("[data-detail] [name=reference]").fill("QA-12345")
+        staff.locator("[data-detail] [name=confirmed]").check()
+        staff.get_by_role("button",name="Record settlement").click()
+        staff.locator("#ops-view").get_by_text("Recorded: QA-12345",exact=False).wait_for()
+        self.assertTrue(admin_state["settled"])
 
     def test_super_admin_live_allocation(self):
         page,_=self.setup_page("super_admin",390)

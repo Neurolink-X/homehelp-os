@@ -1,0 +1,34 @@
+-- Transaction-only fixtures; no actual object uploads or push network delivery.
+begin;
+do $$declare a uuid:=gen_random_uuid();w uuid:=gen_random_uuid();o uuid:=gen_random_uuid();doc text;ep text;denied boolean:=false;secret text;eventid bigint;sid uuid;v jsonb;begin
+insert into auth.users(id,aud,role,email,email_confirmed_at,raw_app_meta_data) select x,'authenticated','authenticated',x||'@homehelp.test',now(),case when x=a then '{"role":"super_admin"}'::jsonb else '{}'::jsonb end from unnest(array[a,w,o])x;
+insert into public.worker_applications(user_id,full_name,phone,city,skills) values(w,'QA Worker','9876543210','QA','Cleaning');
+select decrypted_secret into secret from vault.decrypted_secrets where name='homehelp_push_cron';
+doc:=w||'/'||gen_random_uuid()||'.jpg';ep:='https://fcm.googleapis.com/fcm/send/fictional-qa-'||w;
+perform set_config('request.jwt.claims',jsonb_build_object('sub',w,'role','authenticated')::text,true);execute 'set local role authenticated';
+insert into storage.objects(bucket_id,name) values('homehelp-kyc',doc);
+if not exists(select 1 from storage.objects where bucket_id='homehelp-kyc' and name=doc) then raise exception 'Owner read denied';end if;
+perform public.homehelp_push_registration('enable',jsonb_build_object('endpoint',ep,'p256dh',repeat('A',87),'auth',repeat('A',22)));
+denied:=false;begin perform public.homehelp_push_service('config',jsonb_build_object('secret',secret));exception when others then denied:=true;end;if not denied then raise exception 'Worker accessed service push RPC';end if;
+perform set_config('request.jwt.claims',jsonb_build_object('sub',o,'role','authenticated')::text,true);
+if exists(select 1 from storage.objects where bucket_id='homehelp-kyc' and name=doc) then raise exception 'Cross-account KYC read';end if;
+denied:=false;begin insert into storage.objects(bucket_id,name) values('homehelp-kyc',w||'/'||gen_random_uuid()||'.jpg');exception when others then denied:=true;end;if not denied then raise exception 'Cross-account KYC upload';end if;
+perform set_config('request.jwt.claims',jsonb_build_object('sub',a,'role','authenticated')::text,true);
+if not exists(select 1 from storage.objects where bucket_id='homehelp-kyc' and name=doc) then raise exception 'Super admin read denied';end if;
+perform public.homehelp_partner_control('review_document',jsonb_build_object('worker_id',w,'path',doc,'decision','approved','reason','Fictional metadata test'));
+perform set_config('request.jwt.claims',jsonb_build_object('sub',w,'role','authenticated')::text,true);
+if not exists(select 1 from jsonb_array_elements(public.homehelp_partner_control('my_status')->'documents') x where x->>'decision'='approved') then raise exception 'Document status missing';end if;
+if not exists(select 1 from jsonb_array_elements(public.homehelp_partner_control('my_status')->'events') x where x->>'kind'='kyc') then raise exception 'Durable notification missing';end if;
+execute 'reset role';
+select id into sid from homehelp_private.push_subscriptions where endpoint=ep;
+select id into eventid from homehelp_private.lifecycle_events where worker_id=w and kind='kyc';
+if not exists(select 1 from homehelp_private.push_deliveries where subscription_id=sid and event_id=eventid) then raise exception 'Push queue entry missing';end if;
+execute 'set local role service_role';
+denied:=false;begin perform public.homehelp_push_service('claim',jsonb_build_object('secret','invalid'));exception when others then denied:=true;end;if not denied then raise exception 'Invalid scheduler token accepted';end if;
+v:=public.homehelp_push_service('claim',jsonb_build_object('secret',secret));
+if not exists(select 1 from jsonb_array_elements(v) x where x->>'subscription_id'=sid::text and x->>'kind'='kyc') then raise exception 'Queue claim missing';end if;
+perform public.homehelp_push_service('finish',jsonb_build_object('secret',secret,'event_id',eventid,'subscription_id',sid,'attempt',1,'outcome','sent'));
+execute 'reset role';
+if not exists(select 1 from homehelp_private.push_deliveries where subscription_id=sid and event_id=eventid and state='sent') then raise exception 'Delivery reconciliation missing';end if;
+end;$$;
+rollback;
