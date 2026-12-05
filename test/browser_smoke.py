@@ -366,6 +366,27 @@ class Smoke(unittest.TestCase):
         self.assertTrue(page.evaluate("document.documentElement.scrollWidth<=innerWidth+1"))
         self.assertEqual(len(state["bookings"]),0)
 
+    def test_installed_quick_add_uses_verified_price(self):
+        page,state=self.setup_page(width=390)
+        page.add_init_script("Object.defineProperty(navigator,'standalone',{get:()=>true})")
+        page.goto(self.url)
+        button=page.locator('[data-quick-add="bathroom"]')
+        self.assertFalse(button.is_visible())
+        page.locator("#locality-pin").fill("999998")
+        page.locator("#locality-check button").click()
+        button.wait_for()
+        button.click()
+        self.assertEqual(page.locator("#app-cart-count").inner_text(),"1")
+        self.assertEqual(button.inner_text(),"✓")
+        self.assertEqual(page.evaluate("JSON.parse(sessionStorage.getItem('homehelp-cart')).service"),"bathroom")
+        self.assertEqual(len(state["bookings"]),0)
+        page.locator("#app-location").click()
+        page.locator("#locality-pin").fill("208027")
+        page.locator("#locality-check button").click()
+        page.locator("#locality-title").get_by_text("This location is not serviceable yet").wait_for()
+        self.assertFalse(button.is_visible())
+        self.assertEqual(page.locator("#app-cart-count").inner_text(),"1")
+
     def test_installed_pwa_unavailable_and_web_separation(self):
         for width in (320,390):
             page,state=self.setup_page(width=width)
