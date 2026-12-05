@@ -971,7 +971,7 @@ class Smoke(unittest.TestCase):
         state["service_ratings"]=[{"service_slug":"bathroom","review_count":2,"average_rating":4.5},{"service_slug":"fridge","review_count":0,"average_rating":5}]
         state["testimonials"]=[{"service_slug":"bathroom","rating":4,"comment":"Bathroom test review","created_at":"2026-12-05T00:00:00Z"},{"service_slug":"hourly-help","rating":5,"comment":"Different service test review","created_at":"2026-12-05T00:00:00Z"}]
         page.goto(self.url)
-        page.locator('[data-rating-service="bathroom"]').get_by_text("4.5 (2 reviews)",exact=False).wait_for()
+        page.locator('[data-rating-service="bathroom"]',has_text='4.5 (2 reviews)').wait_for()
         self.assertFalse(page.locator('[data-rating-service="fridge"]').is_visible())
         page.goto(self.url+"/services/bathroom/")
         page.locator("#service-reviews").get_by_text("Bathroom test review").wait_for()
