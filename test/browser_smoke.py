@@ -326,6 +326,18 @@ class Smoke(unittest.TestCase):
                 self.assertTrue(page.evaluate("document.documentElement.scrollWidth <= innerWidth + 1"))
             self.assertEqual(legacy,[])
 
+    def test_estimated_city_price_switch(self):
+        page,_=self.setup_page()
+        page.goto(self.url)
+        page.locator("#estimate-city").select_option("Mumbai")
+        page.locator("[data-service-price=hourly-help]").get_by_text("Est. ₹119.00 · Mumbai").wait_for()
+        page.locator("#estimate-city").select_option("Kanpur")
+        page.locator("[data-service-price=hourly-help]").get_by_text("Est. ₹89.00 · Kanpur").wait_for()
+        page.goto(self.url+"/services/hourly-help/")
+        page.locator("#detail-price").get_by_text("Est. ₹159.00",exact=False).wait_for()
+        self.assertIn("booking not confirmed",page.locator("#detail-price").inner_text())
+        self.assertEqual(page.locator("#estimate-city").input_value(),"Kanpur")
+
     def test_approved_responsive_hero(self):
         for width in (320,390,768,1024,1440):
             page,_=self.setup_page(width=width)
