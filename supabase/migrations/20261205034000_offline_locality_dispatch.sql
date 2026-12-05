@@ -24,6 +24,7 @@ create table homehelp_private.dispatch_attempts (
  booking_id uuid not null references public.bookings(id),
  worker_id uuid not null references auth.users(id),
  distance_metres integer,
+ accepted_at timestamptz,
  method text not null check(method in ('same_pin','configured_distance','declared_service_zone')),
  created_at timestamptz not null default now()
 );
@@ -91,6 +92,11 @@ declare uid uuid:=auth.uid(); account_role text; b public.bookings%rowtype;
 begin
  if uid is null then raise exception 'Authentication required'; end if;
  select raw_app_meta_data->>'role' into account_role from auth.users where id=uid;
+ if action='my_assignments' then
+  return coalesce((select jsonb_agg(jsonb_build_object('booking_id',j.id,'accepted',coalesce(a.accepted,true)))
+   from public.bookings j left join lateral (select x.accepted_at is not null as accepted from homehelp_private.dispatch_attempts x where x.booking_id=j.id and x.worker_id=uid order by x.id desc limit 1) a on true
+   where j.worker_id=uid and j.status='assigned'),'[]'::jsonb);
+ end if;
  if action in ('accept','decline') then
   select * into b from public.bookings where id=(payload->>'booking_id')::uuid for update;
   if not found or b.worker_id is distinct from uid or b.status<>'assigned' or not exists
@@ -101,7 +107,9 @@ begin
    update public.bookings set worker_id=null,status='requested' where id=b.id;
    insert into public.booking_events(booking_id,event,actor) values(b.id,'worker_declined',uid);
   else
-   if not exists(select 1 from public.booking_events where booking_id=b.id and event='worker_accepted' and actor=uid and created_at>=coalesce((select max(created_at) from homehelp_private.dispatch_attempts where booking_id=b.id and worker_id=uid),b.created_at)) then
+   update homehelp_private.dispatch_attempts a set accepted_at=clock_timestamp()
+   where a.id=(select max(x.id) from homehelp_private.dispatch_attempts x where x.booking_id=b.id and x.worker_id=uid) and a.accepted_at is null;
+   if found or (not exists(select 1 from homehelp_private.dispatch_attempts x where x.booking_id=b.id and x.worker_id=uid) and not exists(select 1 from public.booking_events where booking_id=b.id and event='worker_accepted' and actor=uid)) then
     insert into public.booking_events(booking_id,event,actor) values(b.id,'worker_accepted',uid);
    end if;
   end if;
@@ -168,13 +176,13 @@ declare b public.bookings%rowtype; candidate uuid; n int:=0; chosen_distance int
  if not pg_try_advisory_xact_lock(173302,904) then return 0; end if;
  -- Expire unanswered new assignments only; existing assignments are untouched.
  for b in select j.* from public.bookings j
- join lateral (select a.created_at from homehelp_private.dispatch_attempts a where a.booking_id=j.id and a.worker_id=j.worker_id order by a.id desc limit 1) attempt on true
+ join lateral (select a.created_at,a.accepted_at from homehelp_private.dispatch_attempts a where a.booking_id=j.id and a.worker_id=j.worker_id order by a.id desc limit 1) attempt on true
  where j.status='assigned' and not exists(select 1 from homehelp_private.dispatch_recovery d where d.booking_id=j.id and d.stage='response_timeout' and d.next_retry_at>now()) and attempt.created_at<=now()-case when j.mode='instant' then interval '5 minutes' else interval '15 minutes' end
- and not exists(select 1 from public.booking_events ev where ev.booking_id=j.id and ev.actor=j.worker_id and ev.event='worker_accepted' and ev.created_at>=attempt.created_at)
+ and attempt.accepted_at is null
  order by j.starts_at,j.id limit 100 for update of j skip locked loop
  begin
  -- Recheck after acquiring the booking lock. An acceptance can commit while a scan waits.
- if exists(select 1 from public.booking_events ev where ev.booking_id=b.id and ev.actor=b.worker_id and ev.event='worker_accepted' and ev.created_at>=coalesce((select max(a.created_at) from homehelp_private.dispatch_attempts a where a.booking_id=b.id and a.worker_id=b.worker_id),b.created_at)) then continue; end if;
+ if (select a.accepted_at is not null from homehelp_private.dispatch_attempts a where a.booking_id=b.id and a.worker_id=b.worker_id order by a.id desc limit 1) then continue; end if;
  update public.bookings set worker_id=null,status='requested' where id=b.id and status='assigned' and worker_id=b.worker_id;
  if not found then continue; end if;
  insert into public.booking_events(booking_id,event) values(b.id,'assignment_response_timeout');
@@ -264,3 +272,15 @@ alter policy events_read on public.booking_events using (
 -- Actor identities are not needed by the browser timeline; private server-side audit retains them.
 revoke select on public.booking_events from authenticated;
 grant select(id,booking_id,event,created_at) on public.booking_events to authenticated;
+
+-- Explicit acknowledgement is mandatory before a newly offered visit starts.
+create function homehelp_private.require_assignment_acceptance() returns trigger language plpgsql security definer set search_path='' as $acceptguard$
+begin
+ if old.status='assigned' and new.status='en_route' and exists(
+  select 1 from homehelp_private.dispatch_attempts a where a.id=(select max(x.id) from homehelp_private.dispatch_attempts x where x.booking_id=old.id and x.worker_id=old.worker_id) and a.accepted_at is null
+ ) then raise exception 'Accept the visit before marking it en route'; end if;
+ return new;
+end;
+$acceptguard$;
+revoke all on function homehelp_private.require_assignment_acceptance() from public,anon,authenticated;
+create trigger assignment_ack_guard before update of status on public.bookings for each row execute function homehelp_private.require_assignment_acceptance();
