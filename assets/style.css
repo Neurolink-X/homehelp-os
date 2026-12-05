@@ -256,3 +256,6 @@ main .auth-panel .check{display:flex;align-items:center;min-height:44px;gap:8px;
  .installed-app .detail-actions,.installed-app .checkout-actions,.installed-app .cart-visit-panel>.actions{position:static}
  .installed-app .app-bottom-nav{box-shadow:none}
 }
+
+/* Address/PIN-first entry, no extra startup modal or forced permission prompt. */
+.location-address-entry{border:1px solid #dce7de;border-radius:12px;padding:8px 12px;min-width:0}.location-address-entry summary{display:list-item;cursor:pointer;min-height:32px;padding:6px 0;color:#126849;font-size:14px;font-weight:650}.location-address-entry[open]{display:grid;gap:8px}.location-address-entry input{width:100%;min-width:0;margin:5px 0}.location-address-entry .chip{min-height:44px}.location-address-entry .fine{margin:0;font-size:13px;line-height:1.5}.installed-app .location-collapsed>.location-address-entry{display:none}.installed-app .home-area.location-first-entry{margin:12px 0;padding:16px;border:1px solid #c8dfd0;background:#f6faf7}.installed-app .home-area.location-first-entry h2{font-size:20px;line-height:1.3}.installed-app .home-area.location-first-entry .city-chips{display:none}
