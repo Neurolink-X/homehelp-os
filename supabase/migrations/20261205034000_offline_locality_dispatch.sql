@@ -260,3 +260,7 @@ alter policy events_read on public.booking_events using (
  or (b.customer_id=(select auth.uid()) and booking_events.event in
  ('requested','assigned','worker_accepted','en_route','in_progress','completed','cancelled','expired','rescheduled'))))
 );
+
+-- Actor identities are not needed by the browser timeline; private server-side audit retains them.
+revoke select on public.booking_events from authenticated;
+grant select(id,booking_id,event,created_at) on public.booking_events to authenticated;
