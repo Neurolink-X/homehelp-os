@@ -14,6 +14,11 @@ function replaceSession(value){sessionEpoch++;save(value);}
 // Never expose database errors, schema names, tokens, or network exception strings to UI.
 const safeMessages=new Map([
  ['Invalid login credentials','Email or password is incorrect.'],
+ ['Choose a work area in your registered city','Choose a PIN in your registered city.'],
+ ['Professional is outside the permitted service area','This professional is outside the permitted service area.'],
+ ['Review the uploaded identity document first','Review and approve the submitted identity document before approving KYC.'],
+ ['Enter a valid UPI transaction reference','Enter the transaction reference from your UPI app.'],
+ ['Payment already submitted or verified','Payment is already awaiting verification or verified.'],
  ['Email not confirmed','Please verify your email before signing in.'],
  ['User already registered','This email is already registered. Please sign in.'],
  ['Price changed; review your updated quote','The price has changed. Please review the updated total.'],
@@ -26,6 +31,15 @@ const safeMessages=new Map([
  ['Invalid status transition','This visit has changed. Refresh before continuing.'],
  ['Accept the visit before marking it en route','Accept this visit before starting travel.'],
  ['Authentication required','Please sign in to continue.'],
+ ['Record actual worker consent and reason','Confirm the worker has agreed to the visit and enter a reason.'],
+ ['Worker no longer eligible; refresh candidates','This professional is no longer eligible. Refresh the candidate list.'],
+ ['Compensation changed; refresh offers','Earnings have changed. Refresh the offer before confirming.'],
+ ['Compensation not configured','Set professional compensation for this service and locality first.'],
+ ['Only an unassigned request can be reviewed','This request is already assigned or closed. Refresh the order.'],
+ ['Hub capacity reached','This hub has reached its worker capacity.'],
+ ['Capacity below existing membership','Capacity cannot be less than the number of assigned professionals.'],
+ ['Enter valid contact details','Check your name, mobile number and address.'],
+ ['Invalid visit transition','This visit has changed. Refresh before continuing.'],
  ['Not authorized','You do not have permission for this action.'],
  ['Admin permission required','You do not have permission for this action.'],
  ['Super admin permission required','You do not have permission for this action.'],
@@ -115,7 +129,7 @@ export async function refreshAccount(){
  if(session!==current||!user?.id||user.id!==current.user?.id)throw Error('Could not verify your account. Please sign in again.');
  save({...current,user});return user;
 }
-export async function signout(){const old=session;replaceSession(null);if(old)await request('/auth/v1/logout?scope=local',{method:'POST'},old.access_token).catch(()=>{});}
+export async function signout(){const old=session;if(old&&'serviceWorker' in navigator){try{const reg=await navigator.serviceWorker.getRegistration();const sub=await reg?.pushManager?.getSubscription();if(sub){await pushRegistration('disable',{endpoint:sub.endpoint}).catch(()=>{});await sub.unsubscribe().catch(()=>{});}}catch{}}replaceSession(null);if(old)await request('/auth/v1/logout?scope=local',{method:'POST'},old.access_token).catch(()=>{});}
 let refreshing;
 async function token(){
  if(!session)return KEY;
@@ -199,3 +213,21 @@ export async function reviewPublication(action,target=null){if(!session)throw Er
 export async function localityDispatch(action,payload={}){if(!session)throw Error('Sign in required.');return request('/rest/v1/rpc/homehelp_locality_dispatch',{method:'POST',body:JSON.stringify({action,payload})},await token());}
 
 export async function workerOffer(action,target=null){if(!session)throw Error('Sign in required.');return request('/rest/v1/rpc/homehelp_worker_offer',{method:'POST',body:JSON.stringify({action,target})},await token());}
+
+export async function recruitment(action,payload={}){if(!session)throw Error('Sign in required.');return request('/rest/v1/rpc/homehelp_recruitment',{method:'POST',body:JSON.stringify({action,payload})},await token());}
+
+export async function workforce(action,payload={}){if(!session)throw Error('Sign in required.');return request('/rest/v1/rpc/homehelp_workforce',{method:'POST',body:JSON.stringify({action,payload})},await token());}
+
+export async function bookingSync(action,payload={}){if(!session)throw Error('Sign in required.');return request('/rest/v1/rpc/homehelp_booking_sync',{method:'POST',body:JSON.stringify({action,payload})},await token());}
+
+export async function operationsPlus(action,payload={}){if(!session)throw Error('Sign in required.');return request('/rest/v1/rpc/homehelp_operations_plus',{method:'POST',body:JSON.stringify({action,payload})},await token());}
+
+export async function partnerControl(action,payload={}){if(!session)throw Error('Sign in required.');return request('/rest/v1/rpc/homehelp_partner_control',{method:'POST',body:JSON.stringify({action,payload})},await token());}
+export async function uploadKyc(file){if(!session)throw Error('Sign in required.');if(!file||!['image/jpeg','image/png'].includes(file.type)||file.size>5242880)throw Error('Choose a JPG or PNG up to 5 MB.');const path=session.user.id+'/'+crypto.randomUUID()+(file.type==='image/png'?'.png':'.jpg');await request('/storage/v1/object/homehelp-kyc/'+path,{method:'POST',headers:{'Content-Type':file.type,'x-upsert':'false'},body:file},await token());return path;}
+export async function openKyc(path){if(!/^[0-9a-f-]{36}\/[0-9a-f-]{36}\.(jpg|png)$/.test(path))throw Error('Invalid document reference');const res=await fetch(BASE+'/storage/v1/object/authenticated/homehelp-kyc/'+path,{headers:{apikey:KEY,Authorization:'Bearer '+await token()},cache:'no-store',signal:AbortSignal.timeout(15000)});if(!res.ok)throw Error('Document unavailable.');const blob=await res.blob();if(!['image/jpeg','image/png'].includes(blob.type))throw Error('Unsupported document type');return URL.createObjectURL(blob);}
+
+export async function pushRegistration(action,payload={}){if(!session)throw Error('Sign in required.');return request('/rest/v1/rpc/homehelp_push_registration',{method:'POST',body:JSON.stringify({action,payload})},await token());}
+
+export async function customerPayment(action,payload={}){if(!session)throw Error('Sign in required.');return request('/rest/v1/rpc/homehelp_customer_payment',{method:'POST',body:JSON.stringify({action,payload})},await token());}
+
+export async function launchDesk(action,payload={}){if(!session)throw Error('Sign in required.');return request('/rest/v1/rpc/homehelp_launch_desk',{method:'POST',body:JSON.stringify({action,payload})},await token());}

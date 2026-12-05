@@ -2,7 +2,8 @@ begin;
 do $$declare a uuid:=gen_random_uuid();c uuid:=gen_random_uuid();w1 uuid:=gen_random_uuid();w2 uuid:=gen_random_uuid();z uuid;v_booking uuid;v_offer uuid;who uuid;other uuid;st timestamptz:=now()+interval '2 hours';v jsonb;denied boolean:=false;begin
 insert into auth.users(id,aud,role,email,raw_app_meta_data) select x,'authenticated','authenticated',x||'@homehelp.test',case when x=a then '{"role":"super_admin"}'::jsonb else '{}'::jsonb end from unnest(array[a,c,w1,w2]) x;
 insert into public.zones(city,pincode,enabled) values('Offer QA','999992',true) returning id into z;
-insert into public.worker_applications(user_id,full_name,phone,city,skills,status,kyc_verified,training_verified,training_passed_at,verified_skills) select x,'QA Worker','9999999999','QA','Help','approved',true,true,now(),array['hourly-help'] from unnest(array[w1,w2]) x;
+insert into public.worker_applications(user_id,full_name,phone,city,skills,status,kyc_verified,training_verified,training_passed_at,verified_skills) select x,'QA Worker','9999999999','Offer QA','Help','approved',true,true,now(),array['hourly-help'] from unnest(array[w1,w2]) x;
+insert into homehelp_private.worker_base_zones(worker_id,zone_id,max_metres) select x,z,5000 from unnest(array[w1,w2]) x;
 insert into public.professional_slots(worker_id,zone_id,available_from,available_until) select x,z,st-interval '10 minutes',st+interval '3 hours' from unnest(array[w1,w2]) x;
 perform set_config('request.jwt.claims',jsonb_build_object('sub',a,'role','authenticated')::text,true);execute 'set local role authenticated';
 perform public.homehelp_set_tariff(z,'hourly-help',60,10000,true);

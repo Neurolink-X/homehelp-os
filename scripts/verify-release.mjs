@@ -48,3 +48,6 @@ for(const path of htmlFiles){
  }
 }
 console.log('Verified all generated HTML internal links.');
+
+const partnerManifest=JSON.parse(await readFile('dist/worker/manifest.webmanifest','utf8'));
+if(partnerManifest.id!=='/worker/'||partnerManifest.scope!=='/worker/'||partnerManifest.start_url!=='/worker/'||partnerManifest.name!=='HomeHelp Partner')throw Error('Partner app identity mismatch');

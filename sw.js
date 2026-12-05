@@ -25,3 +25,6 @@ self.addEventListener('fetch',event=>{
  }
  // Do not intercept stable legacy scripts/styles, API calls or other release versions.
 });
+
+self.addEventListener('push',event=>{let payload={};try{payload=event.data?.json()||{};}catch{}const body=payload.kind==='offer'?'New visit offer. Open Partner to check whether it is still available.':'You have a new HomeHelp Partner update.';event.waitUntil(self.registration.showNotification('HomeHelp Partner',{body,icon:'/assets/homehelp-icon-v2-192.png',tag:typeof payload.tag==='string'&&/^hh-[0-9]+$/.test(payload.tag)?payload.tag:'hh-update',data:{url:'/worker/'}}));});
+self.addEventListener('notificationclick',event=>{event.notification.close();event.waitUntil((async()=>{const windows=await self.clients.matchAll({type:'window',includeUncontrolled:true});const partner=windows.find(c=>new URL(c.url).pathname.startsWith('/worker/'));if(partner){await partner.focus();return;}await self.clients.openWindow('/worker/');})());});

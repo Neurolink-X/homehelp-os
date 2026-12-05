@@ -63,17 +63,121 @@ class Smoke(unittest.TestCase):
                 if "/auth/v1/token" in url or "/auth/v1/verify" in url: payload=dict(self.session,user=dict(self.session["user"],app_metadata={"role":state["role"]}))
                 elif "/auth/v1/user" in url: payload=dict(self.session["user"],app_metadata={"role":state["role"]})
                 else: payload={}
+            elif "/storage/v1/object/homehelp-kyc/" in url and method=="POST":
+                state["kyc_uploaded"]=True
+                state["kyc_path"]=url.split("/homehelp-kyc/",1)[1]
+                payload={"Key":"homehelp-kyc/"+state["kyc_path"]}
+            elif "/rpc/homehelp_customer_payment" in url:
+                req=r.request.post_data_json
+                action=req["action"]
+                data=req.get("payload",{})
+                if action=="details":
+                    payment_state=state.get("collection_state","unpaid")
+                    payload={"amount_paise":12000,"state":payment_state,"reference":state.get("collection_reference"),"recipient":"QA Merchant","upi_id":"qa@example","qr_rows":["1fffff"]*21} if payment_state=="unpaid" else {"amount_paise":12000,"state":payment_state,"reference":state.get("collection_reference")}
+                elif action=="submit":
+                    state["collection_state"]="submitted"
+                    state["collection_reference"]=data["reference"]
+                    payload={"ok":True}
+                elif action=="list":
+                    payload=[{"id":"b1","full_name":"QA Customer","total_paise":12000,"service_slug":"hourly-help","state":state.get("collection_state","submitted"),"reference":"QATEST000123"}]
+                elif action in ("review","record_cash"):
+                    state["collection_state"]=data.get("decision","verified")
+                    payload={"ok":True}
+            elif "/rpc/homehelp_partner_control" in url:
+                req=r.request.post_data_json
+                action=req["action"]
+                data=req.get("payload",{})
+                if action=="my_status":
+                    payload={"suspended":False,"documents":[{"path":state["kyc_path"],"decision":"pending","created_at":"2026-12-05T03:00:00Z"}] if state.get("kyc_uploaded") else [],"payments":[{"booking_id":"b1","due_paise":7000,"paid_at":None}] if role=="professional" else [],"events":[] if state.get("notice_read") else [{"id":1,"message":"Your professional application is approved." if role=="professional" else "Application received.","kind":"application","read_at":None}]}
+                elif action=="read_notice":
+                    state["notice_read"]=True
+                    payload={"ok":True}
+                elif action=="workers":
+                    payload=[{"user_id":"w1","full_name":"QA Professional","city":"QA City","status":"rejected" if state.get("suspended") else "approved","hold_reason":"QA hold" if state.get("suspended") else None}]
+                elif action=="suspend":
+                    state["suspended"]=True
+                    payload={"ok":True}
+                elif action=="reinstate":
+                    state["suspended"]=False
+                    payload={"ok":True}
+                elif action=="settlements":
+                    payload=[{"booking_id":"b1","full_name":"QA Professional","due_paise":7000,"paid_at":"2026-12-05T03:00:00Z" if state.get("settled") else None,"reference":"QA-12345"}]
+                elif action=="record_payment":
+                    state["settled"]=data["confirmed"]
+                    payload={"ok":True}
+            elif "/rpc/homehelp_push_registration" in url:
+                payload={}
+            elif "/rpc/homehelp_launch_desk" in url:
+                req=r.request.post_data_json
+                if req["action"]=="inquiries": payload=[]
+                else: payload={"ok":True}
+            elif "/rpc/homehelp_operations_plus" in url:
+                req=r.request.post_data_json
+                action=req["action"]
+                data=req.get("payload",{})
+                if action=="orders":
+                    payload=[{"id":"b1","customer_id":"c1","email":"qa@example.com","phone":None,"address":"Fictional QA address","service_slug":"hourly-help","status":"requested","review_state":state.get("review_state","automatic"),"worker_accepted":False,"starts_at":"2027-01-01T10:00:00Z","total_paise":12000,"minutes":60,"city":"QA City","pincode":"999998"}]
+                elif action=="review_order":
+                    state["review_state"]=data["state"]
+                    payload={"ok":True}
+                elif action=="eligible_workers":
+                    payload=[{"user_id":"w1","full_name":"QA Professional","phone":"9876543210"}]
+                elif action=="staff_assign":
+                    state["staff_assigned"]=data
+                    payload={"ok":True}
+                elif action=="professional_directory":
+                    payload=[{"id":"w1","full_name":"QA Professional","email":"worker@example.com","phone":"9876543210","city":"QA City","status":"approved"}]
+                elif action=="my_contact":
+                    payload=state.get("contact",{})
+                elif action=="save_contact":
+                    state["contact"]=data
+                    payload={"ok":True}
+                elif action=="customer_directory":
+                    payload=[{"id":"c1","email":"qa@example.com","created_at":"2026-12-05T03:00:00Z","email_confirmed_at":"2026-12-05T03:00:00Z","bookings":1}]
+                elif action=="customer_details":
+                    payload={"addresses":[{"label":"Home","address":"Fictional QA address"}],"bookings":[]}
+                elif action=="hubs":
+                    payload=state.get("hubs",[])
+                elif action=="save_hub":
+                    state["hubs"]=[dict(data,id="h1",city="QA City",pincode="999998",members=0)]
+                    payload={"ok":True}
+                elif action=="performance":
+                    payload=[{"user_id":"w1","full_name":"QA Professional","city":"QA City","completed":2,"rating":5,"incentives_paise":0}]
+                elif action=="award_incentive":
+                    state["incentive"]=data
+                    payload={"ok":True}
+                elif action=="my_summary":
+                    payload={"completed":2,"reviews":1,"rating":5,"incentives_paise":5000,"hub":{"name":"QA Hub","city":"QA City","pincode":"999998","active":True},"incentives":[]}
+            elif "/rpc/homehelp_booking_sync" in url:
+                req=r.request.post_data_json
+                action=req.get("action")
+                if action=="customer":
+                    payload=[dict(x,status="worker_accepted" if x.get("status")=="assigned" else x.get("status"),city="QA City",pincode="999998") for x in state["bookings"]]
+                elif action=="worker":
+                    payload=state.get("worker_visits",[])
+                elif action=="location":
+                    payload=state.get("work_location",{})
+                elif action=="save_location":
+                    state["work_location"]=req["payload"]
+                    payload={"ok":True}
+                elif action=="admin":
+                    payload={"requested":2,"pending_offers":1,"confirmed":1,"in_progress":0,"declined_today":1,"expired_today":0,"offers":[{"id":"offer1","booking_id":"b1","state":"declined","service_slug":"hourly-help","booking_status":"requested","city":"QA City","pincode":"999998","full_name":"QA Professional","method":"same_pin","expires_at":"2027-01-01T10:00:00Z"}]}
             elif "/rpc/homehelp_worker_offer" in url:
                 action=r.request.post_data_json.get("action")
                 if action=="customer_list":
                     payload=[dict(x,status="worker_accepted" if x.get("status")=="assigned" else x.get("status")) for x in state["bookings"]]
-                elif action=="list" and role=="professional" and not state.get("offer_declined"):
+                elif action=="list" and role=="professional" and not state.get("offer_declined") and not state.get("offer_accepted"):
                     payload=[{"id":"offer1","service_slug":"hourly-help","minutes":60,"starts_at":"2027-01-01T10:00:00Z","task_slugs":[],"city":"QA City","pincode":"999998","expires_at":"2027-01-01T09:00:00Z","earning_paise":7000}]
                 elif action=="decline":
                     state["offer_declined"]=True
                     payload={"ok":True}
                 elif action=="accept":
                     state["offer_accepted"]=True
+                    state["worker_visits"]=[{"id":"b1","service_slug":"hourly-help","starts_at":"2027-01-01T10:00:00Z","minutes":60,"status":"assigned","accepted":True,"city":"QA City","pincode":"999998","address":"Fictional QA address","worker_earning_paise":7000}]
+                    payload={"ok":True}
+                elif action=="release":
+                    state["worker_visits"]=[]
+                    state["released"]=True
                     payload={"ok":True}
                 else: payload=[]
             elif "/rpc/homehelp_locality_dispatch" in url:
@@ -139,8 +243,37 @@ class Smoke(unittest.TestCase):
                 if method=="POST":
                     state["support"].append(dict(r.request.post_data_json,id="ticket1",status="open",created_at="2026-12-05T03:00:00Z"))
                 payload=state["support"]
-            elif "/rest/v1/worker_applications" in url and role in ("admin","super_admin","professional"):
-                payload=[{"id":"w1","full_name":"QA Professional","city":"QA City","skills":"Household help","status":"approved" if role=="professional" else "pending","verified_skills":[]}]
+            elif "/rpc/homehelp_workforce" in url:
+                req=r.request.post_data_json
+                action=req.get("action")
+                data=req.get("payload",{})
+                reports=state.setdefault("safety_reports",[])
+                if action=="report_safety":
+                    if not any(x["id"]==data["request_id"] for x in reports):
+                        reports.append({"id":data["request_id"],"title":"Professional safety: "+data["kind"],"status":"open","created_at":"2026-12-05T03:00:00Z"})
+                    payload={"id":data["request_id"]}
+                elif action=="my_incidents": payload=reports
+                elif action=="directory": payload=[{"id":"w1","user_id":"00000000-0000-0000-0000-000000000002","full_name":"QA Professional","city":"QA City","status":"approved","kyc_verified":True,"training_verified":True}]
+                elif action=="plan_shift":
+                    state["planned_shift"]=data
+                    payload={"ok":True}
+            elif "/rpc/homehelp_recruitment" in url:
+                action=r.request.post_data_json.get("action")
+                invitations=state.setdefault("invitations",[])
+                if action=="create":
+                    invitations.append(dict(r.request.post_data_json["payload"],id="11111111-1111-4111-8111-111111111111",status="open"))
+                    payload={"id":invitations[-1]["id"]}
+                elif action=="list": payload=invitations
+                elif action=="revoke":
+                    for invite in invitations: invite["status"]="revoked"
+                    payload={"ok":True}
+                elif action=="submit":
+                    state["applications"]=[dict(r.request.post_data_json["payload"],id="w1",status="pending")]
+                    payload={"id":"w1"}
+            elif "/rest/v1/worker_applications" in url:
+                if method=="POST":
+                    state["applications"]=[dict(r.request.post_data_json,id="w1",status="pending")]
+                payload=state.get("applications", [{"id":"w1","full_name":"QA Professional","city":"QA City","skills":"Household help","status":"approved" if role=="professional" else "pending","verified_skills":[]}] if role in ("admin","super_admin","professional") else [])
             r.fulfill(status=200,headers=headers,body=json.dumps(payload))
         context.route("https://sapwfzxaflwpxliwixxn.supabase.co/**",route)
         if role:
@@ -286,8 +419,9 @@ class Smoke(unittest.TestCase):
         page,state=self.setup_page("admin",1280)
         page.goto(self.url+"/admin/")
         page.locator("[data-tab=workers]").click()
-        page.locator("[data-verified-skill][value=hourly-help]").check()
-        page.locator("[data-op=approve_worker]").click()
+        page.locator("#ops-view [data-app] fieldset input[value=hourly-help]").check()
+        page.once("dialog",lambda d:d.accept())
+        page.locator("#ops-view [data-review=approve_worker]").click()
         page.wait_for_timeout(300)
         self.assertTrue(any(x["action"]=="approve_worker" and x["payload"]["skills"]==["hourly-help"] for x in state["operations"]))
         page.goto(self.url+"/super-admin/")
@@ -773,6 +907,30 @@ class Smoke(unittest.TestCase):
         admin.locator("[data-tab=overview]").wait_for()
         self.assertEqual(admin.locator("[data-tab=feedback], [data-tab=recurring]").count(),0)
 
+    def test_dashboard_section_links_and_catalogue_recovery(self):
+        page,_=self.setup_page("super_admin",390)
+        page.goto(self.url+"/super-admin/?section=customer-directory")
+        page.locator('[data-tab=customer-directory][aria-current=true]').wait_for()
+        page.locator('[data-tab=professional-directory]').click()
+        self.assertIn("section=professional-directory",page.url)
+        page.reload()
+        page.locator('[data-tab=professional-directory][aria-current=true]').wait_for()
+        page.locator('[data-tab=order-control]').click()
+        page.go_back()
+        page.locator('[data-tab=professional-directory][aria-current=true]').wait_for()
+        page.get_by_role("button",name="Sections",exact=True).click()
+        page.locator('.ops-nav-search input').fill("Customer directory")
+        self.assertTrue(page.locator('[data-tab=customer-directory]').is_visible())
+        self.assertFalse(page.locator('[data-tab=order-control]').is_visible())
+        guest,_=self.setup_page(width=390)
+        guest.goto(self.url+"/services/?q=nonexistent-service")
+        guest.get_by_role("button",name="Show all services").click()
+        self.assertEqual(guest.locator("#search").input_value(),"")
+        self.assertGreater(guest.locator("#results .service").count(),0)
+        guest.goto(self.url+"/services/laundry/")
+        guest.locator("#related-services .service").first.wait_for()
+        self.assertIn("iron-fold",guest.locator("#related-services .service").first.get_attribute("href"))
+
     def test_responsive_staff_tabs(self):
         for width in (320,768,1440):
             page,_=self.setup_page("super_admin",width)
@@ -782,7 +940,7 @@ class Smoke(unittest.TestCase):
             for tab in tabs:
                 page.locator('[data-tab="'+tab+'"]').click()
                 page.locator('[data-tab="'+tab+'"][aria-current="true"]').wait_for()
-                if tab in ("workers","supply","support","pricing","zones","audit"):
+                if tab in ("supply","support","pricing","zones","audit"):
                     panel=page.locator('[data-legacy-tab="'+tab+'"]')
                     panel.wait_for()
                     self.assertTrue(panel.inner_text().strip(),(width,tab))
@@ -1260,6 +1418,196 @@ class Smoke(unittest.TestCase):
         panel.get_by_role("button",name="Refresh").click()
         panel.get_by_text("Professional accepted",exact=False).wait_for()
         self.assertEqual(page.locator("#bookings .record").count(),1)
+        self.assertEqual(page.locator("[data-booking-status]").inner_text(),"Professional confirmed")
+        self.assertIn("999998",panel.inner_text())
+        state["bookings"][0]["status"]="completed"
+        panel.get_by_role("button",name="Refresh").click()
+        page.locator("[data-booking-status]").get_by_text("Completed",exact=True).wait_for()
+        self.assertTrue(page.locator("#bookings [data-action=review]").is_visible())
+        self.assertFalse(page.locator("#bookings [data-action=cancel]").is_visible())
+
+    def test_optional_upi_and_admin_payment_review(self):
+        page,state=self.setup_page("customer",390)
+        state["bookings"].append({"id":"b1","service_slug":"hourly-help","status":"completed","starts_at":"2027-01-01T10:00:00Z","total_paise":12000,"mode":"scheduled"})
+        page.goto(self.url+"/account/")
+        page.get_by_role("button",name="Payment options").click()
+        panel=page.locator("[data-payment-panel]")
+        panel.locator("svg.payment-qr").wait_for()
+        panel.locator("[name=reference]").fill("QATEST000123")
+        panel.get_by_role("button",name="Submit payment reference").click()
+        panel.get_by_text("Awaiting bank verification",exact=True).wait_for()
+        self.assertEqual(state["collection_state"],"submitted")
+        self.assertEqual(panel.locator("svg.payment-qr").count(),0)
+        staff,staff_state=self.setup_page("admin",390)
+        staff.goto(self.url+"/admin/?section=customer-payments")
+        staff.get_by_role("button",name="Verify UPI receipt").click()
+        staff.locator("[data-detail] [name=reason]").fill("Fictional QA bank review")
+        staff.locator("[data-detail] [name=confirmed]").check()
+        staff.get_by_role("button",name="Save payment decision").click()
+        staff.get_by_text("Payment record updated.",exact=True).wait_for()
+        self.assertEqual(staff_state["collection_state"],"verified")
+        staff.goto(self.url+"/admin/?section=workers")
+        staff.locator("[data-applications] [data-app]").wait_for()
+        staff.get_by_role("link",name="Review identity documents").click()
+        staff.locator('[data-tab=partner-security][aria-current=true]').wait_for()
+
+    def test_partner_location_and_accept_release(self):
+        page,state=self.setup_page("professional",390)
+        page.goto(self.url+"/worker/")
+        form=page.locator("[data-location-form] form")
+        form.locator("[name=zone_id]").select_option("z1")
+        form.locator("[name=km]").fill("3")
+        form.get_by_role("button",name="Save work location").click()
+        form.get_by_text("Work location saved.",exact=True).wait_for()
+        self.assertEqual(state["work_location"]["max_metres"],3000)
+        page.locator("#worker-offers").get_by_role("button",name="Accept visit").click()
+        page.locator("#partner-visit-list").get_by_text("Fictional QA address",exact=True).wait_for()
+        page.once("dialog",lambda d:d.accept())
+        page.get_by_role("button",name="Release visit").click()
+        page.locator("#partner-visit-list").get_by_text("No assigned visits.",exact=True).wait_for()
+        self.assertTrue(state["released"])
+
+    def test_operations_order_controls_and_customer_directory(self):
+        page,state=self.setup_page("super_admin",390)
+        page.goto(self.url+"/super-admin/")
+        page.locator("[data-tab=order-control]").click()
+        page.get_by_text("qa@example.com",exact=False).wait_for()
+        page.locator("[data-order-id] input").fill("Check staffing")
+        page.get_by_role("button",name="Keep waiting").click()
+        page.get_by_text("Operations: waiting",exact=False).wait_for()
+        self.assertEqual(state["review_state"],"waiting")
+        page.get_by_role("button",name="Accept order").click()
+        page.get_by_text("Operations: accepted",exact=False).wait_for()
+        page.get_by_role("button",name="Assign & confirm worker").click()
+        form=page.locator("[data-staff-action=staff_assign]")
+        form.locator("[name=reason]").fill("Worker confirmed by phone")
+        form.locator("[name=consent]").check()
+        form.get_by_role("button",name="Confirm assignment").click()
+        page.get_by_text("Visit updated successfully.",exact=True).wait_for()
+        self.assertTrue(state["staff_assigned"]["consent_confirmed"])
+        page.locator("[data-tab=professional-directory]").click()
+        page.locator("#ops-view").get_by_text("worker@example.com",exact=False).wait_for()
+        page.locator("[data-tab=customer-directory]").click()
+        page.get_by_role("button",name="Details & history").click()
+        page.get_by_text("Home: Fictional QA address",exact=True).wait_for()
+        page.locator("[data-tab=hubs]").click()
+        form=page.locator("[data-plus-detail] form")
+        form.locator("[name=name]").fill("QA Hub")
+        form.locator("[name=zone_id]").select_option("z1")
+        form.locator("[name=capacity]").fill("20")
+        form.locator("[name=active]").check()
+        form.get_by_role("button",name="Save hub").click()
+        page.get_by_text("QA Hub",exact=True).wait_for()
+        page.locator("[data-tab=performance]").click()
+        page.locator("#ops-view").get_by_text("QA Professional",exact=True).wait_for()
+        page.locator("[name=booking_id]").fill("b1")
+        page.locator("[name=amount]").fill("50")
+        page.locator("[name=reason]").fill("QA incentive")
+        page.get_by_role("button",name="Record incentive").click()
+        page.get_by_text("Incentive recorded; payout not processed.",exact=True).wait_for()
+        self.assertEqual(state["incentive"]["amount_paise"],5000)
+
+    def test_partner_private_controls_and_settlement(self):
+        worker,state=self.setup_page("professional",390)
+        worker.goto(self.url+"/worker/")
+        worker.locator("#partner-verification").get_by_text("Verification & payments",exact=True).wait_for()
+        worker.locator("#partner-verification").get_by_role("button",name="Mark read").click()
+        worker.locator("#partner-verification").get_by_text("No notifications.",exact=True).wait_for()
+        self.assertTrue(state["notice_read"])
+        staff,admin_state=self.setup_page("super_admin",390)
+        staff.goto(self.url+"/super-admin/?section=partner-security")
+        staff.locator("#ops-view").get_by_role("button",name="Suspend",exact=True).click()
+        staff.locator("[data-detail] [name=reason]").fill("QA test hold")
+        staff.locator("[data-detail]").get_by_role("button",name="Confirm",exact=True).click()
+        staff.locator("#ops-view").get_by_role("button",name="Return to onboarding").wait_for()
+        self.assertTrue(admin_state["suspended"])
+        staff.locator("[data-tab=settlements]").click()
+        staff.get_by_role("button",name="Record external payment").click()
+        staff.locator("[data-detail] [name=reference]").fill("QA-12345")
+        staff.locator("[data-detail] [name=confirmed]").check()
+        staff.get_by_role("button",name="Record settlement").click()
+        staff.locator("#ops-view").get_by_text("Recorded: QA-12345",exact=False).wait_for()
+        self.assertTrue(admin_state["settled"])
+
+    def test_super_admin_live_allocation(self):
+        page,_=self.setup_page("super_admin",390)
+        page.goto(self.url+"/super-admin/")
+        page.locator("[data-tab=allocation-live]").click()
+        page.get_by_text("Live allocation monitor",exact=True).wait_for()
+        page.get_by_text("Declined today",exact=True).wait_for()
+        self.assertIn("999998",page.locator("[data-sync-body]").inner_text())
+        self.assertTrue(page.evaluate("document.documentElement.scrollWidth<=innerWidth+1"))
+
+    def test_partner_self_registration_and_progress(self):
+        page,state=self.setup_page("customer",390)
+        page.goto(self.url+"/professionals/")
+        form=page.locator("#partner-apply")
+        form.locator("[name=full_name]").fill("QA Worker")
+        form.locator("[name=phone]").fill("9876543210")
+        form.locator("[name=city]").fill("QA City")
+        form.locator("[name=skills]").fill("Cleaning")
+        form.get_by_role("button",name="Submit application").click()
+        page.get_by_text("Application received",exact=True).wait_for()
+        page.get_by_role("link",name="Continue to onboarding").click()
+        page.get_by_text("Application progress",exact=True).wait_for()
+        self.assertEqual(page.locator(".partner-progress li").count(),5)
+        self.assertEqual(page.locator("#worker-offers").count(),0)
+        upload=page.locator("[data-kyc-upload]")
+        upload.locator("input[type=file]").set_input_files({"name":"qa.png","mimeType":"image/png","buffer":b"fictional test image bytes"})
+        upload.get_by_role("button",name="Upload privately").click()
+        page.locator("#partner-verification .record").get_by_text("pending",exact=True).wait_for()
+        self.assertTrue(state["kyc_uploaded"])
+        self.assertEqual(page.locator('link[rel=manifest]').get_attribute("href"),"/worker/manifest.webmanifest")
+        page.goto(self.url+"/professionals/")
+        page.get_by_text("Your application is already on file.",exact=False).wait_for()
+        self.assertEqual(page.locator("#partner-apply").count(),0)
+
+    def test_recruitment_desk_create_revoke(self):
+        page,state=self.setup_page("admin",390)
+        page.goto(self.url+"/admin/")
+        page.locator("[data-tab=recruitment]").click()
+        form=page.locator("[data-recruit]")
+        form.locator("[name=name]").fill("QA Candidate")
+        form.locator("[name=email]").fill("qa@example.com")
+        form.locator("[name=city]").fill("QA City")
+        form.get_by_role("button",name="Create invitation").click()
+        page.locator("[data-recruit-list] input").wait_for()
+        self.assertIn("/professionals/?invite=",page.locator("[data-recruit-list] input").input_value())
+        page.once("dialog",lambda d:d.accept())
+        page.get_by_role("button",name="Revoke invitation").click()
+        page.get_by_text("Invitation revoked.",exact=True).wait_for()
+        self.assertEqual(state["invitations"][0]["status"],"revoked")
+
+    def test_partner_landing_languages_and_safety(self):
+        page,_=self.setup_page(width=320)
+        page.goto(self.url+"/professionals/")
+        page.locator("[data-language=hi]").click()
+        self.assertEqual(page.locator(".partner-recruit-hero").get_attribute("lang"),"hi")
+        self.assertEqual(page.locator(".partner-faq details").count(),7)
+        self.assertTrue(page.evaluate("document.documentElement.scrollWidth<=innerWidth+1"))
+        page.locator("[data-language=en]").click()
+        page.get_by_text("Do I need paid training?",exact=True).click()
+        self.assertTrue(page.locator(".partner-faq details[open]").is_visible())
+        worker,state=self.setup_page("professional",390)
+        worker.goto(self.url+"/worker/")
+        worker.locator("[data-safety-form]").wait_for()
+        self.assertEqual(worker.locator("#partner-safety a[href='tel:112']").count(),1)
+        worker.locator("[data-safety-form] [name=kind]").select_option("harassment")
+        worker.locator("[data-safety-form] textarea").fill("QA fictional safety incident")
+        worker.get_by_role("button",name="Send safety report").click()
+        worker.get_by_text("Report recorded.",exact=False).wait_for()
+        self.assertEqual(len(state["safety_reports"]),1)
+        worker.get_by_text("Professional safety: harassment",exact=True).wait_for()
+        self.assertEqual(worker.locator("[data-shift-hours]").count(),5)
+
+    def test_workforce_directory(self):
+        page,_=self.setup_page("admin",390)
+        page.goto(self.url+"/admin/")
+        page.locator("[data-tab=workforce]").click()
+        page.get_by_role("button",name="Plan shift").wait_for()
+        page.get_by_role("button",name="Plan shift").click()
+        page.get_by_role("button",name="Save planned shift").wait_for()
+        self.assertTrue(page.evaluate("document.documentElement.scrollWidth<=innerWidth+1"))
 
     def test_worker_voluntary_offer(self):
         page,state=self.setup_page("professional",320)
