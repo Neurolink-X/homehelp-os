@@ -139,8 +139,23 @@ class Smoke(unittest.TestCase):
                 if method=="POST":
                     state["support"].append(dict(r.request.post_data_json,id="ticket1",status="open",created_at="2026-12-05T03:00:00Z"))
                 payload=state["support"]
-            elif "/rest/v1/worker_applications" in url and role in ("admin","super_admin","professional"):
-                payload=[{"id":"w1","full_name":"QA Professional","city":"QA City","skills":"Household help","status":"approved" if role=="professional" else "pending","verified_skills":[]}]
+            elif "/rpc/homehelp_recruitment" in url:
+                action=r.request.post_data_json.get("action")
+                invitations=state.setdefault("invitations",[])
+                if action=="create":
+                    invitations.append(dict(r.request.post_data_json["payload"],id="11111111-1111-4111-8111-111111111111",status="open"))
+                    payload={"id":invitations[-1]["id"]}
+                elif action=="list": payload=invitations
+                elif action=="revoke":
+                    for invite in invitations: invite["status"]="revoked"
+                    payload={"ok":True}
+                elif action=="submit":
+                    state["applications"]=[dict(r.request.post_data_json["payload"],id="w1",status="pending")]
+                    payload={"id":"w1"}
+            elif "/rest/v1/worker_applications" in url:
+                if method=="POST":
+                    state["applications"]=[dict(r.request.post_data_json,id="w1",status="pending")]
+                payload=state.get("applications", [{"id":"w1","full_name":"QA Professional","city":"QA City","skills":"Household help","status":"approved" if role=="professional" else "pending","verified_skills":[]}] if role in ("admin","super_admin","professional") else [])
             r.fulfill(status=200,headers=headers,body=json.dumps(payload))
         context.route("https://sapwfzxaflwpxliwixxn.supabase.co/**",route)
         if role:
@@ -1260,6 +1275,41 @@ class Smoke(unittest.TestCase):
         panel.get_by_role("button",name="Refresh").click()
         panel.get_by_text("Professional accepted",exact=False).wait_for()
         self.assertEqual(page.locator("#bookings .record").count(),1)
+
+    def test_partner_self_registration_and_progress(self):
+        page,state=self.setup_page("customer",390)
+        page.goto(self.url+"/professionals/")
+        form=page.locator("#partner-apply")
+        form.locator("[name=full_name]").fill("QA Worker")
+        form.locator("[name=phone]").fill("9876543210")
+        form.locator("[name=city]").fill("QA City")
+        form.locator("[name=skills]").fill("Cleaning")
+        form.get_by_role("button",name="Submit application").click()
+        page.get_by_text("Application received",exact=True).wait_for()
+        page.get_by_role("link",name="Continue to onboarding").click()
+        page.get_by_text("Application progress",exact=True).wait_for()
+        self.assertEqual(page.locator(".partner-progress li").count(),5)
+        self.assertEqual(page.locator("#worker-offers").count(),0)
+        self.assertEqual(page.locator('link[rel=manifest]').get_attribute("href"),"/worker/manifest.webmanifest")
+        page.goto(self.url+"/professionals/")
+        page.get_by_text("Your application is already on file.",exact=False).wait_for()
+        self.assertEqual(page.locator("#partner-apply").count(),0)
+
+    def test_recruitment_desk_create_revoke(self):
+        page,state=self.setup_page("admin",390)
+        page.goto(self.url+"/admin/")
+        page.locator("[data-tab=recruitment]").click()
+        form=page.locator("[data-recruit]")
+        form.locator("[name=name]").fill("QA Candidate")
+        form.locator("[name=email]").fill("qa@example.com")
+        form.locator("[name=city]").fill("QA City")
+        form.get_by_role("button",name="Create invitation").click()
+        page.locator("[data-recruit-list] input").wait_for()
+        self.assertIn("/professionals/?invite=",page.locator("[data-recruit-list] input").input_value())
+        page.once("dialog",lambda d:d.accept())
+        page.get_by_role("button",name="Revoke invitation").click()
+        page.get_by_text("Invitation revoked.",exact=True).wait_for()
+        self.assertEqual(state["invitations"][0]["status"],"revoked")
 
     def test_worker_voluntary_offer(self):
         page,state=self.setup_page("professional",320)
