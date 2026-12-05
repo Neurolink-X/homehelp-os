@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {safeApiMessage,retryableRead,read,auth,ApiFailure} from '../src/api.js';
+import {safeApiMessage,retryableRead,read,auth,signout,getSession,ApiFailure} from '../src/api.js';
 
 test('error presentation is allowlisted and never leaks infrastructure details',()=>{
  const secret='relation private.secret does not exist; token=abc123';
@@ -27,4 +27,27 @@ test('write timeout or 503 is uncertain and never blindly retried',async t=>{
  t.mock.method(globalThis,'fetch',async()=>{calls++;return new Response('{}',{status:503});});
  await assert.rejects(auth('fixture@example.invalid','fixture-password'),e=>e instanceof ApiFailure&&e.uncertain&&e.status===503);
  assert.equal(calls,1);
+});
+
+test('late refresh cannot resurrect a signed-out account',async t=>{
+ const data={access_token:'old-fixture',refresh_token:'old-refresh',expires_at:1,user:{id:'old-user'}};
+ const storage=new Map();
+ t.mock.method(globalThis,'fetch',async url=>{
+  if(url.includes('grant_type=password'))return Response.json(data);
+  if(url.includes('grant_type=refresh_token'))return new Promise(resolve=>{release=()=>resolve(Response.json({...data,access_token:'late-token',expires_at:4102444800}));started();});
+  if(url.includes('/logout'))return new Response(null,{status:204});
+  throw Error('Unexpected request');
+ });
+ const original=globalThis.sessionStorage;
+ globalThis.sessionStorage={setItem:(k,v)=>storage.set(k,v),removeItem:k=>storage.delete(k),getItem:k=>storage.get(k)||null};
+ let release,started;const ready=new Promise(resolve=>{started=resolve;});
+ try{
+  await auth('fixture@example.invalid','fixture-password');
+  const pending=assert.rejects(read('bookings'),/Account changed/);
+  await ready;
+  await signout();
+  release();await pending;
+  assert.equal(getSession(),null);
+  assert.equal(storage.has('homehelp-session'),false);
+ }finally{if(original===undefined)delete globalThis.sessionStorage;else globalThis.sessionStorage=original;}
 });
