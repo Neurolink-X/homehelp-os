@@ -49,7 +49,7 @@ class Smoke(unittest.TestCase):
         page.on("pageerror",lambda e: errors.append(str(e)))
         self.addCleanup(lambda: self.assertEqual(errors,[]))
         self.session={"access_token":"fixture-token","refresh_token":"fixture-refresh","expires_at":4102444800,"user":{"id":"00000000-0000-0000-0000-000000000001","app_metadata":{"role":role or "customer"}}}
-        state={"bookings":[],"operations":[],"auth":[],"role":role or "customer"}
+        state={"bookings":[],"operations":[],"auth":[],"role":role or "customer","price_requests":[]}
         def route(r):
             url=r.request.url
             method=r.request.method
@@ -84,7 +84,11 @@ class Smoke(unittest.TestCase):
                 with open("src/catalog.js") as f:
                     payload=[dict(x,active=True,image_slug=x["slug"]) for x in json.loads(f.read().split("=",1)[1].strip().rstrip(";"))]
                 if role=="catalog-qa": payload.append({"slug":"custom-test","name":"Custom household service","category":"Other","description":"Original standalone service","active":True,"image_slug":"bathroom"})
-            elif "/rest/v1/service_prices" in url: payload=[{"zone_id":"z1","service_slug":"hourly-help","minutes":60,"price_paise":12000,"enabled":True},{"zone_id":"z1","service_slug":"bathroom","minutes":60,"price_paise":15000,"enabled":True}]
+            elif "/rest/v1/service_prices" in url:
+                state["price_requests"].append(url)
+                payload=[{"zone_id":"z1","service_slug":"hourly-help","minutes":60,"price_paise":12000,"enabled":True},{"zone_id":"z1","service_slug":"bathroom","minutes":60,"price_paise":15000,"enabled":True}]
+            elif "/rest/v1/peak_prices" in url:
+                state["price_requests"].append(url)
             elif "/rest/v1/customer_addresses" in url and role=="customer":
                 payload=[{"id":"address1","label":"Home","zone_id":"z1","address":"Fictional saved address for QA"}]
             elif "/rest/v1/customer_preferences" in url and role=="customer":
@@ -238,6 +242,30 @@ class Smoke(unittest.TestCase):
         small.locator("[data-tab=bookings]").wait_for()
         self.assertEqual(small.locator("[data-tab=finance]").count(),0)
         self.assertTrue(small.evaluate("document.documentElement.scrollWidth <= innerWidth + 1"))
+
+    def test_checkout_defers_and_scopes_price_requests(self):
+        page,state=self.setup_page("customer")
+        page.goto(self.url+"/book/")
+        page.locator("#booking-zone").wait_for()
+        self.assertEqual(state["price_requests"],[])
+        self.assertTrue(page.locator("#submit").is_disabled())
+        page.locator("#booking-zone").select_option("z1")
+        page.locator("#price").get_by_text("₹120.00",exact=False).wait_for()
+        self.assertEqual(len(state["price_requests"]),2)
+        self.assertTrue(all("zone_id=eq.z1" in url for url in state["price_requests"]))
+        page.locator("#mode").select_option("scheduled")
+        page.locator("#mode").select_option("instant")
+        self.assertEqual(len(state["price_requests"]),2)
+        page.locator("#booking-zone").select_option("")
+        self.assertTrue(page.locator("#submit").is_disabled())
+
+    def test_module_preloads_exclude_private_dashboards(self):
+        page,_=self.setup_page()
+        page.goto(self.url)
+        links=page.locator('link[rel="modulepreload"]').evaluate_all("(els)=>els.map(e=>e.getAttribute('href'))")
+        self.assertTrue(any(x.endswith("/app.js") for x in links))
+        self.assertTrue(any(x.endswith("/api.js") for x in links))
+        self.assertFalse(any(x.endswith(("/enterprise.js","/workspace.js","/customer-panels.js")) for x in links))
 
     def test_coupon_checkout_quote(self):
         page,_=self.setup_page("customer")
