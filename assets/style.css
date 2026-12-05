@@ -301,3 +301,44 @@ html:not(.installed-app) .app-location-row button{min-height:40px}
 .visit-next-step{font-size:14px;line-height:1.55;color:#365745;margin:12px 0}.visit-duration-title{margin-top:16px}.detail-actions [hidden]{display:none!important}
 .home-use-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px}.home-use-grid article{border:1px solid #dce7de;background:#fff;border-radius:14px;padding:16px;min-width:0}.home-use-grid h3{font-size:17px;margin:10px 0 6px}.home-use-grid p{font-size:14px;line-height:1.55}.home-use-grid a{font-size:14px;font-weight:650;color:#087b55}.home-use-grid .process-icon{display:grid;place-items:center;width:40px;height:40px;border-radius:12px;color:#087b55;background:#e8f5eb}
 @media(max-width:600px){.home-use-grid{grid-template-columns:1fr}.home-use-grid article{padding:14px}}
+
+/* One optional service-location entry, without a duplicate homepage card. */
+.home-area:has(.locality-picker.location-collapsed .locality-result[data-state=unselected]),
+.home-area:has(.locality-picker.location-collapsed .locality-result[data-state=available]),
+.installed-app .home-area.location-deferred{display:none}
+.home-area .locality-picker.location-collapsed>.location-edit{display:none}
+.home-area:has(.locality-picker.location-collapsed) .locality-picker{margin:0}
+.home-area .location-edit[aria-expanded=true] #location-edit-label{font-size:0}
+.home-area .location-edit[aria-expanded=true] #location-edit-label::after{content:"Close location options";font-size:14px}
+.home-area .location-edit[aria-expanded=true]>span:last-child{transform:rotate(180deg)}
+.home-area .locality-picker:not(.location-collapsed){padding:0;border:0;background:transparent}
+.locality-picker input[aria-invalid=true]{border-color:#a65e24;outline:2px solid #a65e2440}
+.locality-picker #locality-feedback{overflow-wrap:anywhere}
+.location-address-entry #location-address-use{width:100%;text-align:center}
+.testimonials[hidden],.service-review-section[hidden]{display:none!important}
+.testimonial-card .review-stars{white-space:nowrap}
+/* Larger, uncropped professional with compact copy and immediate booking actions. */
+.home-quick .home-hero-grid,.installed-app .home-quick .home-hero-grid{
+ grid-template-columns:minmax(0,.95fr) minmax(0,1.05fr);gap:12px;
+}
+.home-quick .home-portrait,.installed-app .home-quick .home-portrait{
+ width:100%;max-width:460px;aspect-ratio:4/5;border-radius:12px;align-self:center;
+}
+.home-quick .home-portrait picture{-webkit-mask-image:none;mask-image:none}
+.home-quick .home-portrait .hero-img{object-fit:contain;object-position:center}
+@media(max-width:600px){
+ .home-quick,.installed-app .home-quick{margin:8px 0 14px;padding:0}
+ .home-quick .home-hero-grid,.installed-app .home-quick .home-hero-grid{padding:12px;gap:10px 8px;border-radius:14px;grid-template-columns:minmax(0,.92fr) minmax(0,1.08fr)}
+ .home-quick .home-hero-grid .home-welcome,.installed-app .home-quick .home-hero-grid .home-welcome{padding:0;gap:6px}
+ .home-quick .home-hero-grid .home-welcome h1,.installed-app .home-quick .home-hero-grid .home-welcome h1{font-size:clamp(21px,6vw,32px);line-height:1.12}
+ .home-quick .home-hero-grid .home-welcome p,.installed-app .home-quick .home-hero-grid .home-welcome p{font-size:13px;line-height:1.4}
+ .home-quick .home-portrait,.installed-app .home-quick .home-portrait{max-width:none}
+ .home-quick .home-kicker{font-size:10px;letter-spacing:.02em}
+ .home-quick .hero-explore{min-height:36px;font-size:12px}
+ .home-quick .quick-book,.installed-app .home-quick .quick-book{min-height:92px;padding:10px}
+}
+@media(max-width:350px){
+ .home-quick .home-hero-grid,.installed-app .home-quick .home-hero-grid{padding:10px;gap:8px 6px}
+ .home-quick .home-hero-grid .home-welcome h1,.installed-app .home-quick .home-hero-grid .home-welcome h1{font-size:21px}
+ .home-quick .home-hero-grid .home-welcome p,.installed-app .home-quick .home-hero-grid .home-welcome p{font-size:12px}
+}
