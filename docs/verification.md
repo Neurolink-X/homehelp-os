@@ -18,11 +18,11 @@ Current-state audit: 2026-12-05. Source baseline: [165fad83481bea36d133d21114cdf
 | SEO release check | 28 indexable canonical routes; static content and metadata verified |
 | Unit tests | 26 passed, 0 failed |
 | Browser CI | 77 tests passed; 84.263 s reported by test runner |
-| Supabase project | homehelp-os, ap-south-1, PostgreSQL 17; **INACTIVE** |
+| Supabase project | homehelp-os, ap-south-1, PostgreSQL 17; initial audit **INACTIVE**, latest management API recheck **RESTORING** |
 | Fresh SQL queries | Failed: database possibly not accessible |
 | Fresh migration ledger | Failed: connection timeout |
 
-The frontend release and edge-function listing are infrastructure metadata, not proof that a live booking, payment or push can complete. The database was not reactivated, modified or populated for this documentation audit.
+The frontend release and edge-function listing are infrastructure metadata, not proof that a live booking, payment or push can complete. The documentation audit did not reactivate, modify or populate the database. The operator subsequently reported reactivation; two management API rechecks returned RESTORING, not ACTIVE_HEALTHY. No fresh counts, migration reconciliation or scheduler verification are claimed.
 
 ## Evidence links
 
@@ -37,7 +37,7 @@ The CI browser tests use controlled HTTP/backend fixtures. Their success does no
 
 Earlier project work reported applied migrations, rollback-only database scenarios for recruitment, KYC permissions, dispatch, missed-offer assignment, locality limits, worker holds, payment reconciliation and push queue authorization. Do not treat these reports as a fresh audit of the live database. The matching test scripts are in `supabase/tests/`; their presence is not proof every script passed against the latest schema.
 
-The earlier operational snapshot reported 18 configured city groups, 784 PINs, no enabled zones, no workers and no bookings. The postal snapshot of 784 mapped PINs remains documented in [postal provenance](postal-data-source.md). Current database counts are unknown until the project is accessible again. Likewise, earlier UPI settings and push scheduler/key initialization cannot be freshly confirmed while the database is inactive.
+The earlier operational snapshot reported 18 configured city groups, 784 PINs, no enabled zones, no workers and no bookings. The postal snapshot of 784 mapped PINs remains documented in [postal provenance](postal-data-source.md). Current database counts are unknown until the project is accessible again. Likewise, earlier UPI settings and push scheduler/key initialization cannot be freshly confirmed until the database has finished restoring and is accessible.
 
 The review-only `supabase/proposals/launch_control.sql` is not a migration. Later migrations implement prelaunch base and activation checks, but do not automatically deliver every proposal feature.
 

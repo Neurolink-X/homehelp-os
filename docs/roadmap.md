@@ -6,7 +6,7 @@ This is a prioritized engineering/operations backlog, not a promise of delivery 
 
 | Work | Current evidence / status | Acceptance criteria |
 | --- | --- | --- |
-| Restore dedicated database access | **Blocked:** management API reports INACTIVE | Authorized reactivation; database accessible; actual migration ledger reconciled; no loss of records or other-project changes. |
+| Restore dedicated database access | **In progress externally:** initial INACTIVE status has changed to RESTORING; healthy access not yet confirmed | Authorized reactivation; database accessible; actual migration ledger reconciled; no loss of records or other-project changes. |
 | Auth and role verification | UI/RPC present; hosted configuration and external delivery unverified | Real verified customer/worker/admin accounts; duplicate signup, expired token, recovery, wrong-role and revoked-role denial; production email templates and sender verified. |
 | Real supply and locality configuration | No fresh worker/zone counts; historical snapshot had no supply/coverage | Real approved workers, safety and skills, base PIN, verified locality distances, matching shifts, published tariffs and compensation for a pilot cluster. |
 | Prelaunch and activation workflow | Guard/RPC/UI implemented; full activation E2E not freshly proven | Empty or incomplete zones cannot open; prepared cluster opens; all published durations have qualified capacity; incorrect city and distance over limit denied. |

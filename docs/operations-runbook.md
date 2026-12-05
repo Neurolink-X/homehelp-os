@@ -1,6 +1,6 @@
 # HomeHelp operations runbook
 
-Audience: authorized engineering, operations and Super Admin personnel. The current backend is inactive at the 2026-12-05 audit; all database-dependent procedures below are instructions for when it is healthy, not claims that they currently execute. Do not use real customer data in test fixtures.
+Audience: authorized engineering, operations and Super Admin personnel. The backend was inactive at the initial 2026-12-05 audit and reports RESTORING on recheck; all database-dependent procedures below are instructions for when it is healthy, not claims that they currently execute. Do not use real customer data in test fixtures.
 
 ## Environments and configuration
 
@@ -35,7 +35,7 @@ A frontend rollback to an earlier compatible Vercel deployment can mitigate a fr
 
 Use verified email/password identity and current server-side role grants. Existing code validates new passwords at a minimum eight characters and a maximum 72 UTF-8 bytes; confirm the actual hosted Auth password settings separately.
 
-Review Site URL and exact allowed verification, reset and invitation redirects against the frontend routes. The email templates are in `supabase/templates/`; repository presence does not install them. Configure a verified sender and production-suitable email service, test real delivery and links using controlled accounts, and verify role denial/revocation. Do not grant staff privileges through signup metadata. Staff MFA/CAPTCHA should be independently configured and tested if adopted; no enforcement is claimed here.
+Review Site URL (https://homehelp-os.vercel.app) and the intended exact verification, recovery and invitation redirects (/account/?auth=verify, /account/?auth=reset and /account/?auth=invite) against the frontend routes; actual hosted configuration still requires verification. The email templates are in `supabase/templates/`; repository presence does not install them. Configure a verified sender and production-suitable email service, test real delivery and links using controlled accounts, and verify role denial/revocation. Do not grant staff privileges through signup metadata. Staff MFA/CAPTCHA should be independently configured and tested if adopted; no enforcement is claimed here.
 
 ## Prepare and open a service cluster
 

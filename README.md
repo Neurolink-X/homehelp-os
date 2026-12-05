@@ -4,7 +4,7 @@ Household-service booking and workforce operations platform for local service bu
 
 **Production:** [homehelp-os.vercel.app](https://homehelp-os.vercel.app/) · **Source:** [Neurolink-X/homehelp-os](https://github.com/Neurolink-X/homehelp-os)
 
-> **Release status — 2026-12-05:** The frontend is deployed and Vercel reports READY for [PR #20](https://github.com/Neurolink-X/homehelp-os/pull/20), commit `165fad8`. The dedicated Supabase project currently reports **INACTIVE**. This is a deployed frontend, not an operationally ready household-service business. Authentication, live availability, bookings, staff actions and database-backed payments require a healthy backend and verified launch configuration. No service availability or arrival guarantee is claimed.
+> **Release status — 2026-12-05:** The frontend is deployed and Vercel reports READY for [PR #20](https://github.com/Neurolink-X/homehelp-os/pull/20), commit `165fad8`. The dedicated Supabase project was INACTIVE at the initial audit and now reports **RESTORING** during the operator's reactivation. This is a deployed frontend, not an operationally ready household-service business. Authentication, live availability, bookings, staff actions and database-backed payments require a healthy backend and verified launch configuration. No service availability or arrival guarantee is claimed.
 
 ## Contents
 
@@ -24,7 +24,7 @@ Additional documentation: [Operations runbook](docs/operations-runbook.md) · [P
 Status terms are deliberately distinct:
 
 - **Shipped:** code is present in the verified production frontend release or its source tree.
-- **Backend-dependent:** UI and SQL/RPC implementation exist; live operation requires the database and related services. Current production execution is not verified while Supabase is inactive.
+- **Backend-dependent:** UI and SQL/RPC implementation exist; live operation requires the database and related services. Current production execution is not verified until Supabase is healthy and tested.
 - **Partial:** a real workflow exists, but external integration, policy, scope or validation is missing.
 - **Pending:** not delivered, or evidence is insufficient to claim completion.
 
@@ -258,7 +258,7 @@ Public privacy/terms/cancellation text remains draft. Some existing customer-fac
 
 ## Operational readiness and roadmap
 
-**P0 before commercial bookings:** reactivate the dedicated database only with operator authorization; reconcile all applied migrations and cron; verify auth and real role access; recruit and approve genuine professionals; configure one staffed cluster; verify locality distance data and tariffs; test activation, order and payment lifecycle on production with authorized test accounts; finalize legal, refund, privacy and merchant policies.
+**P0 before commercial bookings:** confirm the dedicated database has finished restoring; verify health before operation; reconcile all applied migrations and cron; verify auth and real role access; recruit and approve genuine professionals; configure one staffed cluster; verify locality distance data and tariffs; test activation, order and payment lifecycle on production with authorized test accounts; finalize legal, refund, privacy and merchant policies.
 
 **P1 after a controlled pilot:** city-scoped staff authorization; atomic batch launch operations; stronger incident alerts and restore drills; real-device performance monitoring and delivery validation; structured worker agreements, leave and retention processes.
 
