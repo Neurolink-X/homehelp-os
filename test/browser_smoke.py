@@ -81,7 +81,8 @@ class Smoke(unittest.TestCase):
                 payload={"zones":[],"workers":[],"distances":[]} if action=="config" else [] if action in ("recovery","history") else {"ok":True}
             elif "/rpc/homehelp_enterprise" in url:
                 action=r.request.post_data_json.get("action")
-                if action=="overview": payload={"requested":2,"active":1,"completed":3,"pending_workers":1,"approved_workers":1,"open_tickets":0,"open_incidents":0,"enabled_zones":1}
+                if action=="services": payload=[{"slug":"hourly-help","name":"Hourly help","active":True}]
+                elif action=="overview": payload={"requested":2,"active":1,"completed":3,"pending_workers":1,"approved_workers":1,"open_tickets":0,"open_incidents":0,"enabled_zones":1}
                 elif action=="health": payload={"database":"reachable","dispatch_job":{"active":True,"last_status":"succeeded"},"failed_runs_24h":0,"old_requests":0,"client_errors_24h":0}
                 elif action=="my_permissions": payload=["finance_read"]
                 elif action=="finance_report": payload=[{"report_date":"2026-12-04","visits":1,"gross":15000,"earnings":10000,"expenses":1000,"referral_rewards":0,"contribution":4000}]
@@ -111,6 +112,10 @@ class Smoke(unittest.TestCase):
             elif "/rest/v1/customer_preferences" in url and role=="customer":
                 payload=[{"default_address_id":"address1","preferred_mode":"scheduled","preferred_minutes":60}]
             elif "/rest/v1/public_service_ratings" in url: payload=state.get("service_ratings",[])
+            elif "/rpc/homehelp_review_publication" in url:
+                payload=state.get("moderated_reviews",[])
+            elif "/rest/v1/booking_reviews" in url:
+                payload=state.get("private_reviews",[])
             elif "/rest/v1/public_testimonials" in url: payload=state.get("testimonials",[])
             elif "/rest/v1/zones" in url:
                 if state.get("no_zones"): payload=[]
@@ -123,7 +128,7 @@ class Smoke(unittest.TestCase):
                         r.fulfill(status=200,headers=headers,body="[]")
                         return
                     state["bookings"].append(dict(body,id="b1",status="requested",total_paise=12000))
-                payload=state["bookings"]
+                payload=state.get("recurring_plans",[]) if "mode=eq.recurring" in url else state.get("recurring_children",[]) if "series_id=eq." in url else state["bookings"]
             elif "/rest/v1/locality_requests" in url:
                 items=state.setdefault("localities",[])
                 if method=="POST":
@@ -691,6 +696,55 @@ class Smoke(unittest.TestCase):
                 for link in page.locator(".app-bottom-nav a").all():
                     box=link.bounding_box()
                     self.assertGreaterEqual(box["height"],44,(width,height,route))
+
+    def test_city_launch_manager_permissions_and_readiness(self):
+        page,state=self.setup_page("super_admin",390)
+        page.goto(self.url+"/super-admin/")
+        page.locator("[data-tab=launch]").click()
+        page.locator("#launch-city").select_option("QA City")
+        page.locator("#launch-select").click()
+        self.assertIn("1 selected",page.locator("#launch-count").inner_text())
+        page.locator("#launch-price-preview").click()
+        page.locator("#launch-status").get_by_text("Current configuration loaded.").wait_for()
+        self.assertIn("Published",page.locator("#launch-price-report").inner_text())
+        page.locator("#launch-check").click()
+        page.locator("#launch-status").get_by_text("0 of 1 PIN codes passed planning checks.").wait_for()
+        self.assertIn("Not ready",page.locator("#launch-report").inner_text())
+        page.locator("#launch-open").click()
+        page.locator("#launch-status").get_by_text("Activation blocked",exact=False).wait_for()
+        self.assertFalse(any(x["action"]=="set_zone" for x in state["operations"]))
+        self.assertTrue(page.evaluate("document.documentElement.scrollWidth<=innerWidth+1"))
+        admin,_=self.setup_page("admin",390)
+        admin.goto(self.url+"/admin/")
+        admin.locator("[data-tab=overview]").wait_for()
+        self.assertEqual(admin.locator("[data-tab=launch]").count(),0)
+
+    def test_super_admin_recurring_and_feedback_controls(self):
+        page,state=self.setup_page("super_admin",390)
+        state["recurring_plans"]=[{"id":"plan1","service_slug":"hourly-help","zone_id":"z1","recurrence":"weekly","starts_at":"2026-12-05T08:00:00Z","status":"completed","repeat_enabled":True,"total_paise":12000}]
+        state["recurring_children"]=[{"id":"child1","starts_at":"2026-12-12T08:00:00Z","status":"requested","total_paise":12000}]
+        state["private_reviews"]=[{"id":"r1","booking_id":"b1","rating":2,"comment":"Private QA complaint","created_at":"2026-12-05T08:00:00Z"}]
+        state["moderated_reviews"]=[{"id":"r1","rating":2,"comment":"Private QA complaint","published":False},{"id":"r2","rating":5,"comment":"Positive QA review","published":False}]
+        page.goto(self.url+"/super-admin/")
+        page.locator("[data-tab=recurring]").click()
+        page.get_by_role("button",name="View occurrences").click()
+        page.locator("#repeat-occurrences").get_by_text("child1").wait_for()
+        page.once("dialog",lambda dialog:dialog.accept())
+        page.get_by_role("button",name="Stop future visits").click()
+        page.locator("#ops-feedback").get_by_text("Recurring plan stopped.").wait_for()
+        self.assertTrue(any(x["action"]=="stop_repeat" and x["target"]=="plan1" for x in state["operations"]))
+        page.locator("[data-tab=feedback]").click()
+        page.get_by_text("Private QA complaint",exact=True).wait_for()
+        page.get_by_role("button",name="Open follow-up").click()
+        self.assertEqual(page.locator("#feedback-followup input[name=booking_id]").input_value(),"b1")
+        page.locator("[data-tab=testimonials]").click()
+        page.get_by_text("Not eligible",exact=True).wait_for()
+        self.assertEqual(page.locator("[data-cmd=review-publish]").count(),1)
+        self.assertTrue(page.evaluate("document.documentElement.scrollWidth<=innerWidth+1"))
+        admin,_=self.setup_page("admin",390)
+        admin.goto(self.url+"/admin/")
+        admin.locator("[data-tab=overview]").wait_for()
+        self.assertEqual(admin.locator("[data-tab=feedback], [data-tab=recurring]").count(),0)
 
     def test_responsive_staff_tabs(self):
         for width in (320,768,1440):
