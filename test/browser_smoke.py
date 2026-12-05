@@ -99,7 +99,10 @@ class Smoke(unittest.TestCase):
                 if role=="catalog-qa": payload.append({"slug":"custom-test","name":"Custom household service","category":"Other","description":"Original standalone service","active":True,"image_slug":"bathroom"})
             elif "/rest/v1/service_prices" in url:
                 state["price_requests"].append(url)
-                payload=[{"zone_id":"z1","service_slug":"hourly-help","minutes":60,"price_paise":12000,"enabled":True},{"zone_id":"z1","service_slug":"bathroom","minutes":60,"price_paise":15000,"enabled":True}]
+                if state.get("price_error"):
+                    r.fulfill(status=503,headers=headers,body=json.dumps({"message":"Temporary test failure"}))
+                    return
+                payload=[] if state.get("no_prices") else [{"zone_id":"z1","service_slug":"hourly-help","minutes":60,"price_paise":12000,"enabled":True},{"zone_id":"z1","service_slug":"bathroom","minutes":60,"price_paise":15000,"enabled":True}]
             elif "/rest/v1/peak_prices" in url:
                 state["price_requests"].append(url)
             elif "/rest/v1/customer_addresses" in url and role=="customer":
@@ -107,12 +110,21 @@ class Smoke(unittest.TestCase):
             elif "/rest/v1/customer_preferences" in url and role=="customer":
                 payload=[{"default_address_id":"address1","preferred_mode":"scheduled","preferred_minutes":60}]
             elif "/rest/v1/public_testimonials" in url: payload=state.get("testimonials",[])
-            elif "/rest/v1/zones" in url: payload=[] if state.get("no_zones") else [{"id":"z1","city":"QA City","pincode":"999998","enabled":True}]
+            elif "/rest/v1/zones" in url:
+                if state.get("no_zones"): payload=[]
+                elif state.get("only_scoped_zone") and "pincode=eq." not in url: payload=[]
+                else: payload=[{"id":"z1","city":"QA City","pincode":"999998","enabled":True}]
             elif "/rest/v1/bookings" in url:
                 if method=="POST":
                     body=r.request.post_data_json
                     state["bookings"].append(dict(body,id="b1",status="requested",total_paise=12000))
                 payload=state["bookings"]
+            elif "/rest/v1/locality_requests" in url:
+                items=state.setdefault("localities",[])
+                if method=="POST":
+                    data=r.request.post_data_json
+                    items.append(dict(data,id="area-"+str(len(items)+1),created_at="2026-12-05T03:00:00Z"))
+                payload=[x for x in items if "pincode=eq." not in url or ("pincode=eq."+x["pincode"]) in url]
             elif "/rest/v1/support_tickets" in url:
                 if method=="POST":
                     state["support"].append(dict(r.request.post_data_json,id="ticket1",status="open",created_at="2026-12-05T03:00:00Z"))
@@ -423,26 +435,215 @@ class Smoke(unittest.TestCase):
         page,state=self.setup_page()
         page.goto(self.url)
         price=page.locator("[data-service-price=hourly-help]")
-        price.get_by_text("Select area for pricing").wait_for()
+        self.assertFalse(price.is_visible())
         for city in ("Mumbai","Kanpur"):
             page.locator("#estimate-city").select_option(city)
-            self.assertEqual(price.inner_text(),"Select area for pricing")
+            self.assertFalse(price.is_visible())
         self.assertEqual(state["price_requests"],[])
         page.locator("#locality-pin").fill("999998")
         page.locator("#locality-check button").click()
         price.get_by_text("₹120.00",exact=False).wait_for()
         page.locator("#locality-pin").fill("208027")
-        self.assertEqual(price.inner_text(),"Select area for pricing")
+        self.assertFalse(price.is_visible())
         page.locator("#locality-check button").click()
-        price.get_by_text("Request service in your area").wait_for()
+        page.locator("#locality-feedback").get_by_text("Online booking is not available",exact=False).wait_for()
+        self.assertFalse(price.is_visible())
         self.assertNotIn("₹",price.inner_text())
         page.goto(self.url+"/services/hourly-help/")
-        page.locator("#detail-price").get_by_text("Request service in your area").wait_for()
+        page.locator("#detail-assist").wait_for()
+        self.assertFalse(page.locator("#detail-price").is_visible())
+        self.assertFalse(page.locator("#add").is_visible())
         page.goto(self.url+"/cities/")
         self.assertNotIn("mapped PIN",page.locator("main").inner_text())
         self.assertNotIn("₹",page.locator("main").inner_text())
         page.locator('a[href="/locality/?city=Kanpur"]').click()
         self.assertNotIn("pin=",page.url)
+
+    def test_all_service_unavailable_lifecycle(self):
+        page,state=self.setup_page("customer",320)
+        state["no_zones"]=True
+        page.goto(self.url+"/")
+        links=page.locator(".services-grid .service").evaluate_all("(els)=>els.map(e=>e.href)")
+        self.assertEqual(len(links),20)
+        for link in links:
+            page.goto(link)
+            page.locator("#locality-pin").fill("208027")
+            page.locator("#locality-check button").click()
+            page.locator("#detail-assist").wait_for()
+            self.assertFalse(page.locator("#add").is_visible())
+            self.assertFalse(page.locator("#detail-price").is_visible())
+            self.assertFalse(page.locator("#locality-assist").is_visible())
+            href=page.locator("#detail-assist").get_attribute("href")
+            self.assertIn("service="+link.rstrip("/").split("/")[-1],href)
+            self.assertIn("pin=208027",href)
+            self.assertTrue(page.evaluate("document.documentElement.scrollWidth<=innerWidth+1"),link)
+            page.locator(".detail-media img").evaluate("(el)=>el.decode()")
+            self.assertTrue(page.locator(".detail-media img").evaluate("(el)=>el.clientWidth<=el.naturalWidth && el.clientWidth>0"),link)
+        page.goto(self.url+"/services/fridge/")
+        page.locator("#detail-assist").click()
+        form=page.locator("#assisted-form")
+        form.wait_for()
+        self.assertEqual(form.locator("[name=service_slug]").input_value(),"fridge")
+        self.assertEqual(form.locator("[name=pincode]").input_value(),"208027")
+        form.locator("[name=phone]").fill("9999999999")
+        form.locator("[name=consent]").check()
+        form.get_by_role("button",name="Send service inquiry").click()
+        page.get_by_role("heading",name="Request received").wait_for()
+        self.assertEqual(len(state["support"]),1)
+        self.assertEqual(len(state["bookings"]),0)
+        self.assertIn("Fridge",state["support"][0]["message"])
+
+    def test_missing_price_and_retry_customer_journey(self):
+        page,state=self.setup_page(width=320)
+        state["no_prices"]=True
+        page.goto(self.url+"/services/fridge/")
+        page.locator("#locality-pin").fill("999998")
+        page.locator("#locality-check button").click()
+        page.locator(".locality-result[data-state=price]").wait_for()
+        self.assertTrue(page.locator("#locality-reassurance").is_visible())
+        self.assertFalse(page.locator("#detail-price").is_visible())
+        self.assertFalse(page.locator("#add").is_visible())
+        self.assertIn("Request price",page.locator("#detail-assist").inner_text())
+        page.locator("#detail-assist").click()
+        page.locator(".inquiry-summary").get_by_text("Fridge cleaning").wait_for()
+        page.locator(".inquiry-summary").get_by_text("999998",exact=False).wait_for()
+        page.locator("#login").wait_for()
+        self.assertEqual(len(state["bookings"]),0)
+        self.assertEqual(len(state["support"]),0)
+        self.assertTrue(page.evaluate("document.documentElement.scrollWidth<=innerWidth+1"))
+        state["no_prices"]=False
+        state["price_error"]=True
+        page.goto(self.url+"/services/bathroom/")
+        page.locator(".locality-result[data-state=error]").wait_for()
+        self.assertEqual(page.locator("#locality-check button").inner_text(),"Try again")
+        self.assertTrue(page.locator("#detail-assist").is_visible())
+        state["price_error"]=False
+        page.locator("#locality-check button").click()
+        page.locator("#detail-price").get_by_text("₹150.00",exact=False).wait_for()
+        self.assertFalse(page.locator("#locality-reassurance").is_visible())
+        self.assertTrue(page.locator("#add").is_visible())
+
+    def test_service_specific_availability_and_no_overlap(self):
+        for width in (320,390,768,1440):
+            page,state=self.setup_page(width=width)
+            page.goto(self.url+"/services/fridge/")
+            page.locator("#locality-pin").fill("999998")
+            page.locator("#locality-check button").click()
+            page.locator("#detail-assist").wait_for()
+            self.assertFalse(page.locator("#add").is_visible())
+            self.assertIn("This service is not available",page.locator("#locality-feedback").inner_text())
+            feedback=page.locator("#locality-feedback").bounding_box()
+            action=page.locator("#detail-assist").bounding_box()
+            self.assertGreaterEqual(action["y"],feedback["y"]+feedback["height"])
+            self.assertTrue(page.evaluate("document.documentElement.scrollWidth<=innerWidth+1"))
+            page.goto(self.url+"/services/bathroom/")
+            page.locator("#detail-price").get_by_text("₹150.00",exact=False).wait_for()
+            self.assertTrue(page.locator("#add").is_visible())
+            self.assertFalse(page.locator("#detail-assist").is_visible())
+
+    def test_unlisted_city_request_lifecycle(self):
+        page,state=self.setup_page(width=320)
+        page.goto(self.url+"/services/fridge/")
+        city=page.locator("#estimate-city")
+        self.assertGreaterEqual(city.bounding_box()["height"],44)
+        self.assertLessEqual(city.bounding_box()["height"],52)
+        self.assertEqual(city.evaluate("(e)=>getComputedStyle(e).fontSize"),"16px")
+        city.select_option("__other_city__")
+        page.locator("#locality-other-city input").fill("Pune")
+        page.locator("#locality-pin").fill("411001")
+        page.locator("#locality-check button").click()
+        page.locator("#detail-assist").wait_for()
+        self.assertIn("city=Pune",page.locator("#detail-assist").get_attribute("href"))
+        self.assertIn("pin=411001",page.locator("#detail-assist").get_attribute("href"))
+        self.assertFalse(page.locator("#add").is_visible())
+        page.goto(self.url+"/locality/")
+        form=page.locator("#locality-form")
+        self.assertEqual(form.locator("[name=city]").input_value(),"Pune")
+        self.assertEqual(form.locator("[name=pincode]").input_value(),"411001")
+        form.get_by_role("button",name="Request my area").click()
+        page.locator("#locality-auth #login").wait_for()
+        self.assertEqual(len(state.get("localities",[])),0)
+        page.locator("#login input[name=email]").fill("qa@example.test")
+        page.locator("#login input[name=password]").fill("fixture-password")
+        page.locator("#auth-submit").click()
+        page.locator("#locality-auth").wait_for(state="hidden")
+        self.assertEqual(form.locator("[name=city]").input_value(),"Pune")
+        form.get_by_role("button",name="Request my area").click()
+        form.locator("#status").get_by_text("Your interest is registered.",exact=False).wait_for()
+        page.locator("#locality-history").get_by_text("Pune · 411001").wait_for()
+        form.get_by_role("button",name="Request my area").click()
+        form.locator("#status").get_by_text("Your interest is registered.",exact=False).wait_for()
+        self.assertEqual(len(state["localities"]),1)
+        self.assertEqual(len(state["bookings"]),0)
+        self.assertTrue(page.evaluate("document.documentElement.scrollWidth<=innerWidth+1"))
+
+    def test_checkout_scoped_pin_outside_initial_zone_list(self):
+        page,state=self.setup_page(width=390)
+        state["only_scoped_zone"]=True
+        page.goto(self.url+"/book/")
+        page.locator("#checkout-pin").fill("999998")
+        page.locator("#check-booking-pin").click()
+        page.locator("#price").get_by_text("₹120.00",exact=False).wait_for()
+        self.assertEqual(page.locator("#checkout-city").input_value(),"QA City")
+        self.assertEqual(page.locator("#booking-zone").input_value(),"z1")
+        page.locator("#checkout-pin").fill("411001")
+        self.assertEqual(page.locator("#checkout-city").input_value(),"")
+        page.locator("#check-booking-pin").click()
+        page.locator("#checkout-reason").get_by_text("not taking online bookings",exact=False).wait_for()
+        self.assertNotIn("QA+City",page.locator("#assist-booking").get_attribute("href"))
+
+    def test_unlisted_checkout_city_and_confirmed_zone(self):
+        page,state=self.setup_page(width=390)
+        page.goto(self.url+"/book/")
+        page.locator("#checkout-city").select_option("__other_city__")
+        page.locator("#checkout-other-city input").fill("Pune")
+        page.locator("#checkout-pin").fill("411001")
+        page.locator("#check-booking-pin").click()
+        self.assertFalse(page.locator("#submit").is_enabled())
+        self.assertIn("city=Pune",page.locator("#assist-booking").get_attribute("href"))
+        page.locator("#checkout-pin").fill("999998")
+        page.locator("#check-booking-pin").click()
+        page.locator("#price").get_by_text("₹120.00",exact=False).wait_for()
+        self.assertEqual(page.locator("#checkout-city").input_value(),"QA City")
+        self.assertFalse(page.locator("#checkout-other-city").is_visible())
+
+    def test_callback_busy_phone_guest_and_tracking(self):
+        page,state=self.setup_page(width=320)
+        page.goto(self.url+"/support/?callback=1&topic=booking")
+        form=page.locator("#callback-form")
+        self.assertEqual(form.locator("[name=topic]").input_value(),"booking")
+        form.locator("[name=phone]").fill("9999999999")
+        form.locator("[name=window]").select_option("Afternoon (12–4 PM)")
+        form.locator("[name=details]").fill("Test callback about rescheduling")
+        form.locator("[name=consent]").check()
+        form.get_by_role("button",name="Request callback").click()
+        page.locator("#callback-auth #login").wait_for()
+        self.assertIn("9999999999",page.locator("#callback-email a").get_attribute("href"))
+        self.assertEqual(len(state["support"]),0)
+        page.locator("#login input[name=email]").fill("qa@example.test")
+        page.locator("#login input[name=password]").fill("fixture-password")
+        page.locator("#auth-submit").click()
+        page.locator("#callback-auth").wait_for(state="hidden")
+        self.assertEqual(form.locator("[name=phone]").input_value(),"9999999999")
+        self.assertEqual(form.locator("[name=details]").input_value(),"Test callback about rescheduling")
+        form.get_by_role("button",name="Request callback").click()
+        form.get_by_role("heading",name="Callback requested").wait_for()
+        self.assertEqual(len(state["support"]),1)
+        self.assertIn("Callback requested",state["support"][0]["subject"])
+        self.assertIn("Afternoon",state["support"][0]["message"])
+        self.assertEqual(len(state["bookings"]),0)
+        form.get_by_role("link",name="Track support requests").click()
+        page.locator("#support-history").get_by_text("Callback requested · awaiting team review",exact=False).wait_for()
+        self.assertTrue(page.evaluate("document.documentElement.scrollWidth<=innerWidth+1"))
+
+    def test_callback_access_from_checkout_and_footer(self):
+        page,state=self.setup_page(width=390)
+        page.goto(self.url+"/book/")
+        page.locator(".checkout-help-link").wait_for()
+        page.locator(".checkout-help-link").click()
+        page.locator("#callback-form").wait_for()
+        self.assertEqual(page.locator("#callback-form [name=topic]").input_value(),"booking")
+        self.assertEqual(page.locator('.footer-contact a[href="/support/?callback=1"]').count(),1)
 
     def test_assisted_request_and_contact(self):
         page,state=self.setup_page("customer",320)
@@ -517,7 +718,7 @@ class Smoke(unittest.TestCase):
         state["no_zones"]=True
         page.goto(self.url+"/")
         price=page.locator("[data-service-price=hourly-help]")
-        price.get_by_text("Select area for pricing").wait_for()
+        self.assertFalse(price.is_visible())
         self.assertNotIn("Kanpur",price.inner_text())
         page.goto(self.url+"/book/?service=hourly-help")
         page.locator("#checkout-pin").wait_for()
