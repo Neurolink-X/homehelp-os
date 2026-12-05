@@ -1379,6 +1379,29 @@ class Smoke(unittest.TestCase):
         self.assertEqual(page.locator("[data-guide-title]").inner_text(),"Review & request")
         self.assertTrue(page.evaluate("document.documentElement.scrollWidth <= innerWidth + 1"))
 
+    def test_compact_footer_and_faq_navigation(self):
+        for width in (320,390,768,1440):
+            page,_=self.setup_page(width=width)
+            page.goto(self.url)
+            footer=page.locator(".footer-contact")
+            self.assertEqual(footer.locator("a.footer-contact-card").count(),3)
+            self.assertEqual(footer.locator(".footer-contact-meta").inner_text(),"Support: +91 9889305803")
+            for card in footer.locator("a.footer-contact-card").all():
+                self.assertGreaterEqual(card.bounding_box()["height"],44)
+            self.assertEqual(len({round(card.bounding_box()["y"]) for card in footer.locator("a.footer-contact-card").all()}),1)
+            self.assertNotEqual(page.locator(".home-portrait picture").evaluate("(el)=>getComputedStyle(el).maskImage"),"none")
+            self.assertEqual(page.locator("main details").filter(has=page.locator("summary").get_by_text("Can I cancel or reschedule a visit?",exact=True)).count(),1)
+            page.goto(self.url+"/faq/")
+            summaries=page.locator("main details>summary")
+            self.assertEqual(summaries.count(),9)
+            page.get_by_text("Can I cancel or reschedule a visit?",exact=True).click()
+            self.assertTrue(page.locator("main details[open] a[href='/account/']").is_visible())
+            page.get_by_text("What if my area is not available yet?",exact=True).click()
+            self.assertTrue(page.locator("main details[open] a[href='/locality/']").is_visible())
+            self.assertTrue(page.evaluate("document.documentElement.scrollWidth<=innerWidth+1"))
+            footer.locator("a[href='/support/?callback=1']").click()
+            page.wait_for_url("**/support/?callback=1")
+
     def test_approved_responsive_hero(self):
         for width in (320,390,768,1024,1440):
             page,_=self.setup_page(width=width)

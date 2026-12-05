@@ -37,3 +37,14 @@ if(manifest.name!=='HomeHelp'||manifest.short_name!=='HomeHelp'||manifest.id!=='
 for(const icon of manifest.icons){const png=await readFile('dist'+icon.src);const size=Number(icon.sizes.split('x')[0]);if(png.subarray(0,8).toString('hex')!=='89504e470d0a1a0a'||png.readUInt32BE(16)!==size||png.readUInt32BE(20)!==size)throw Error('Invalid app icon '+icon.src);}
 for(const path of htmlFiles){const html=await readFile(path,'utf8');if(!html.includes('rel="apple-touch-icon" href="/assets/homehelp-icon-v2-192.png"'))throw Error('Missing launcher branding '+path);if(html.includes('class="seo-content"')&&html.includes('data-skeleton='))throw Error('Public SEO route has startup placeholder '+path);}
 console.log('Verified launcher identity and branded icons across generated routes.');
+
+// Check every internal link in generated static HTML against the release route set.
+for(const path of htmlFiles){
+ const html=await readFile(path,'utf8');
+ for(const match of html.matchAll(/href="(\/[^"#?]*)(?:[?#][^"]*)?"/g)){
+  const href=match[1];if(href.startsWith('//'))continue;
+  const target='dist'+(href.endsWith('/')?href+'index.html':href);
+  await stat(target).catch(()=>{throw Error('Broken internal link: '+path+' -> '+href);});
+ }
+}
+console.log('Verified all generated HTML internal links.');
