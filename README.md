@@ -4,7 +4,7 @@ Household-service booking and workforce operations platform for local service bu
 
 **Production:** [homehelp-os.vercel.app](https://homehelp-os.vercel.app/) · **Source:** [Neurolink-X/homehelp-os](https://github.com/Neurolink-X/homehelp-os)
 
-> **Release status — 2026-12-05:** The frontend is deployed and Vercel reports READY for [PR #20](https://github.com/Neurolink-X/homehelp-os/pull/20), commit `165fad8`. The dedicated Supabase project was INACTIVE at the initial audit and now reports **RESTORING** during the operator's reactivation. This is a deployed frontend, not an operationally ready household-service business. Authentication, live availability, bookings, staff actions and database-backed payments require a healthy backend and verified launch configuration. No service availability or arrival guarantee is claimed.
+> **Release status — 2026-12-05:** The frontend is deployed and Vercel reports READY for [PR #20](https://github.com/Neurolink-X/homehelp-os/pull/20), commit `165fad8`. The dedicated Supabase project now reports **ACTIVE_HEALTHY** after the operator's reactivation; read-only SQL connectivity and aggregate counts have been verified. This is a deployed frontend, not an operationally ready household-service business. Authentication, live availability, bookings, staff actions and database-backed payments require a healthy backend and verified launch configuration. No service availability or arrival guarantee is claimed.
 
 ## Contents
 
@@ -24,7 +24,7 @@ Additional documentation: [Operations runbook](docs/operations-runbook.md) · [P
 Status terms are deliberately distinct:
 
 - **Shipped:** code is present in the verified production frontend release or its source tree.
-- **Backend-dependent:** UI and SQL/RPC implementation exist; live operation requires the database and related services. Current production execution is not verified until Supabase is healthy and tested.
+- **Backend-dependent:** UI and SQL/RPC implementation exist; live operation requires the database and related services. Database connectivity is verified; real end-to-end production execution remains unverified.
 - **Partial:** a real workflow exists, but external integration, policy, scope or validation is missing.
 - **Pending:** not delivered, or evidence is insufficient to claim completion.
 
@@ -129,7 +129,7 @@ Super Admin uses **City Launch Manager**, **Professional approvals**, **Workforc
 5. Check readiness and explicitly enable only the prepared zones. The checked-in server guard requires configured prices, compensation, base and qualifying shifts. Revalidate the entire activation workflow before commercial launch.
 6. Keep inquiry and booking queues separate. Monitor actual fulfilment, complaints and capacity before expanding.
 
-The repository's postal planning dataset contains 784 mapped PINs; that is **not** evidence of 784 serviceable locations. See [provenance and limitations](docs/postal-data-source.md).
+The restored database has 18 configured city groups, 784 PINs, 18,816 tariff rows, 20 active catalogue services and zero enabled zones, enabled tariffs, active compensation rules, worker applications, shifts or bookings. Cross-PIN distance records and work bases are also zero. The postal planning dataset is **not** evidence of 784 serviceable locations. See [provenance and limitations](docs/postal-data-source.md).
 
 ### 5. Customer payment and worker payout
 
@@ -170,7 +170,7 @@ The diagram describes logical implementation, not current runtime health.
 | Frontend | Native HTML, CSS and JavaScript ES modules; no React/Next.js dependency or separate Node application server. |
 | API and identity | `src/api.js`: Supabase Auth, PostgREST, RPC and Storage; public project publishable key only. |
 | Database | PostgreSQL migrations in `supabase/migrations/`, private helpers and RLS, transactional RPCs. Dedicated project ref `sapwfzxaflwpxliwixxn`. |
-| Jobs | Database cron for dispatch, repeat/recovery processing and push scheduler as defined by migrations. Actual health must be checked after reactivation. |
+| Jobs | Database cron for dispatch, repeat/recovery processing and push scheduler as defined by migrations. Both booking operations (every minute) and Web Push (every 30 seconds) cron definitions are enabled; successful post-restoration runs still need verification. |
 | Notifications | `supabase/functions/homehelp-push/index.ts` uses pinned Web Push package, server-side scheduler authentication and private queue. |
 | Delivery | Vercel static `dist/`; generated immutable release directory, manifest and service worker. |
 | Verification | GitHub Actions, Node tests, Playwright browser fixtures, rollback-only SQL scripts and read-only production checks. |
@@ -258,7 +258,7 @@ Public privacy/terms/cancellation text remains draft. Some existing customer-fac
 
 ## Operational readiness and roadmap
 
-**P0 before commercial bookings:** confirm the dedicated database has finished restoring; verify health before operation; reconcile all applied migrations and cron; verify auth and real role access; recruit and approve genuine professionals; configure one staffed cluster; verify locality distance data and tariffs; test activation, order and payment lifecycle on production with authorized test accounts; finalize legal, refund, privacy and merchant policies.
+**P0 before commercial bookings:** database restoration and read-only connectivity are verified; reconcile migration version identifiers and verify actual cron execution; verify auth and real role access; recruit and approve genuine professionals; configure one staffed cluster; verify locality distance data and tariffs; test activation, order and payment lifecycle on production with authorized test accounts; finalize legal, refund, privacy and merchant policies.
 
 **P1 after a controlled pilot:** city-scoped staff authorization; atomic batch launch operations; stronger incident alerts and restore drills; real-device performance monitoring and delivery validation; structured worker agreements, leave and retention processes.
 

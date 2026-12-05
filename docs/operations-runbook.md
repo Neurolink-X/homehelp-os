@@ -1,6 +1,6 @@
 # HomeHelp operations runbook
 
-Audience: authorized engineering, operations and Super Admin personnel. The backend was inactive at the initial 2026-12-05 audit and reports RESTORING on recheck; all database-dependent procedures below are instructions for when it is healthy, not claims that they currently execute. Do not use real customer data in test fixtures.
+Audience: authorized engineering, operations and Super Admin personnel. The backend was inactive at the initial 2026-12-05 audit; following operator reactivation, it reports ACTIVE_HEALTHY and read-only SQL queries succeed. The following operational workflows still require authenticated end-to-end verification. Do not use real customer data in test fixtures.
 
 ## Environments and configuration
 
@@ -10,11 +10,11 @@ Audience: authorized engineering, operations and Super Admin personnel. The back
 - Vercel: static dist output; no backend migration happens merely because a frontend deploy succeeds.
 - Secrets: use authorized provider secret stores/Vault and hosted configuration; never copy privileged keys, SMTP credentials, private UPI recipient data, identity files or raw production exports into Git.
 
-### Restore backend availability
+### Restore backend availability (future outage procedure)
 
 1. Confirm project identity and management status. Obtain operator approval before reactivation or any configuration change.
 2. Restore only the dedicated project using authorized Supabase controls. Wait for healthy status and verify read-only connectivity.
-3. Review actual migration ledger, tables, constraints, policies, RPC signatures and cron. Compare to checked-in migrations in order; never reapply a migration solely because a file exists.
+3. Review actual migration ledger, tables, constraints, policies, RPC signatures and cron. Compare to checked-in migrations in order; the current ten version differences are documented in [verification.md](verification.md). Never reapply a migration solely because a file exists.
 4. Verify private storage bucket access, public service images, Auth redirects, email delivery, push Edge Function and scheduler. Keep coverage disabled until readiness is established.
 5. Record results in [verification.md](verification.md). If a read or write fails, report the actual blocker; do not mark operational solely from deployment status.
 
