@@ -38,10 +38,10 @@ revoke all on homehelp_private.worker_base_zones,homehelp_private.locality_dista
 create function homehelp_private.record_dispatch_release() returns trigger
 language plpgsql security definer set search_path='' as $$
 begin
- if old.worker_id is not null and old.status='assigned' and new.status='requested' and new.worker_id is null then
+ if new.status='requested' and new.worker_id is null then
   if new.starts_at is distinct from old.starts_at then
    delete from homehelp_private.dispatch_declines where booking_id=new.id;
-  else
+  elsif old.worker_id is not null and old.status='assigned' then
    insert into homehelp_private.dispatch_declines(booking_id,worker_id) values(new.id,old.worker_id) on conflict do nothing;
   end if;
  end if;
@@ -122,6 +122,15 @@ CREATE OR REPLACE FUNCTION homehelp_private.dispatch()
  SET search_path TO ''
 AS $function$
 declare b public.bookings%rowtype; candidate uuid; n int:=0; chosen_distance integer; begin
+ -- Expire unanswered new assignments only; existing assignments are untouched.
+ for b in select j.* from public.bookings j
+ join lateral (select a.created_at from homehelp_private.dispatch_attempts a where a.booking_id=j.id and a.worker_id=j.worker_id order by a.id desc limit 1) attempt on true
+ where j.status='assigned' and attempt.created_at<=now()-case when j.mode='instant' then interval '5 minutes' else interval '15 minutes' end
+ and not exists(select 1 from public.booking_events ev where ev.booking_id=j.id and ev.actor=j.worker_id and ev.event='worker_accepted' and ev.created_at>=attempt.created_at)
+ order by j.starts_at,j.id limit 100 for update of j skip locked loop
+ update public.bookings set worker_id=null,status='requested' where id=b.id;
+ insert into public.booking_events(booking_id,event) values(b.id,'assignment_response_timeout');
+ end loop;
  for b in select * from public.bookings where status='requested' and starts_at between now()-interval '30 minutes' and now()+interval '24 hours' order by starts_at,id limit 100 for update skip locked loop
  candidate:=null; chosen_distance:=null;
  select w.user_id, case when base.zone_id=b.zone_id then 0 else route.metres end into candidate, chosen_distance
