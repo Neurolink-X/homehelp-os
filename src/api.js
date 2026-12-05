@@ -3,7 +3,7 @@ const KEY = 'sb_publishable_H0OZboIGN-oZ8c01y3FOcw_bziBVzX7';
 let session = null;
 try { session = JSON.parse(sessionStorage.getItem('homehelp-session') || 'null'); } catch {}
 export const getSession = () => session;
-function save(value){if(!value){diagnosticQueue.length=0;reportOwner=null;lastReport=0;}session=value; if(value) sessionStorage.setItem('homehelp-session',JSON.stringify(value));else sessionStorage.removeItem('homehelp-session');}
+function save(value){if(session?.user?.id!==value?.user?.id||!value){diagnosticQueue.length=0;reportOwner=null;lastReport=0;}session=value; if(value) sessionStorage.setItem('homehelp-session',JSON.stringify(value));else sessionStorage.removeItem('homehelp-session');}
 // Never expose database errors, schema names, tokens, or network exception strings to UI.
 const safeMessages=new Map([
  ['Invalid login credentials','Email or password is incorrect.'],
@@ -64,9 +64,48 @@ async function request(path,opts={},token){
   throw new ApiFailure(status,data?.msg||data?.message||data?.error_description||'',!isRead&&retryableRead(status));
  }
 }
+// Production redirect is fixed; never accept a user-supplied destination.
+export const AUTH_SITE='https://homehelp-os.vercel.app/account/';
+export const validNewPassword=value=>typeof value==='string'&&value.length>=12&&new TextEncoder().encode(value).length<=72;
+const emailAddress=value=>String(value||'').trim().toLowerCase();
 export async function auth(email,password,signup=false){
- const data=await request('/auth/v1/'+(signup?'signup':'token?grant_type=password'),{method:'POST',body:JSON.stringify({email,password})});
- if(data.access_token)save(data);return data;
+ email=emailAddress(email);
+ if(signup&&!validNewPassword(password))throw Error('Choose a password of at least 12 characters (maximum 72 bytes).');
+ const path=signup?'signup?redirect_to='+encodeURIComponent(AUTH_SITE+'?auth=verify'):'token?grant_type=password';
+ let data;
+ try{data=await request('/auth/v1/'+path,{method:'POST',body:JSON.stringify({email,password})});}
+ catch(e){if(signup&&e instanceof ApiFailure&&e.message==='This email is already registered. Please sign in.')return {};throw e;}
+ if(data?.access_token)save(data);return data||{};
+}
+export async function sendAuthEmail(email,kind){
+ if(!['verify','reset'].includes(kind))throw Error('Invalid request.');
+ const body=kind==='verify'?{type:'signup',email:emailAddress(email)}:{email:emailAddress(email)};
+ try{await request('/auth/v1/'+(kind==='verify'?'resend':'recover')+'?redirect_to='+encodeURIComponent(AUTH_SITE+'?auth='+kind),{method:'POST',body:JSON.stringify(body)});}
+ catch(e){if(!(e instanceof ApiFailure)||![400,404,422].includes(e.status))throw e;}
+}
+export async function verifyAuthEmail(kind,credentials){
+ if(!['verify','reset','invite'].includes(kind))throw Error('Invalid verification request.');
+ const type=kind==='reset'?'recovery':kind==='invite'?'invite':'email';
+ const body=credentials.token_hash?{type,token_hash:credentials.token_hash}:{type,email:emailAddress(credentials.email),token:credentials.token};
+ const result=await request('/auth/v1/verify',{method:'POST',body:JSON.stringify(body)});
+ if(!result?.access_token)throw Error('Verification could not be completed. Request a new email.');
+ return result; // Temporary verification session, not installed into browser storage.
+}
+export async function finishVerification(sessionData){
+ await request('/auth/v1/logout?scope=local',{method:'POST'},sessionData.access_token).catch(()=>{});
+}
+export async function setRecoveredPassword(verified,password){
+ if(!validNewPassword(password))throw Error('Choose a password of at least 12 characters (maximum 72 bytes).');
+ await request('/auth/v1/user',{method:'PUT',body:JSON.stringify({password})},verified.access_token);
+ try{await request('/auth/v1/logout?scope=global',{method:'POST'},verified.access_token);}catch{save(null);return {revoked:false};}
+ save(null);return {revoked:true};
+}
+export async function refreshAccount(){
+ if(!session)return null;
+ const access=await token(),current=session;
+ const user=await request('/auth/v1/user',{},access);
+ if(session===current&&user?.id===current.user?.id)save({...current,user});
+ return session?.user||null;
 }
 export async function signout(){try{if(session)await request('/auth/v1/logout',{method:'POST'},session.access_token)}finally{save(null)}}
 let refreshing;
