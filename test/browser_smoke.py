@@ -7,12 +7,13 @@ from threading import Thread
 from concurrent.futures import ThreadPoolExecutor
 from urllib.request import urlopen
 from pathlib import Path
+from functools import partial
 from playwright.sync_api import sync_playwright
 
 class Smoke(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
-        cls.server=ThreadingHTTPServer(("127.0.0.1",0),SimpleHTTPRequestHandler)
+        cls.server=ThreadingHTTPServer(("127.0.0.1",0),partial(SimpleHTTPRequestHandler,directory="dist"))
         Thread(target=cls.server.serve_forever,daemon=True).start()
         cls.url=f"http://127.0.0.1:{cls.server.server_port}"
         cls.pw=sync_playwright().start()
@@ -231,6 +232,7 @@ class Smoke(unittest.TestCase):
                 page.goto(self.url+route)
                 page.locator("main .wrap").wait_for()
                 self.assertTrue(page.evaluate("document.documentElement.scrollWidth <= innerWidth + 1"),(width,route))
+                self.assertEqual(page.locator("html").evaluate("(el)=>getComputedStyle(el).getPropertyValue('--homehelp-ui-contract').trim()"),"3",(width,route))
                 self.assertEqual(page.locator('footer a[href="/admin/"],footer a[href="/super-admin/"]').count(),0)
         page,_=self.setup_page(width=320)
         page.goto(self.url+"/")
@@ -262,6 +264,37 @@ class Smoke(unittest.TestCase):
             worker.goto(self.url+"/worker/")
             worker.locator("#slot-form").wait_for()
             self.assertTrue(worker.evaluate("document.documentElement.scrollWidth <= innerWidth + 1"),width)
+
+    def test_versioned_visual_contract_and_stale_css(self):
+        for width in (320,390,768,1024,1440):
+            page,_=self.setup_page(width=width)
+            legacy=[]
+            def stale(route):
+                legacy.append(route.request.url)
+                route.fulfill(status=200,content_type="text/css",body="body{font-family:serif}")
+            page.route("**/assets/style.css",stale)
+            for route in ("/","/how-it-works/"):
+                page.goto(self.url+route)
+                page.locator(".guide-phone").wait_for()
+                self.assertEqual(page.locator("html").evaluate("(el)=>getComputedStyle(el).getPropertyValue('--homehelp-ui-contract').trim()"),"3")
+                self.assertEqual(page.locator(".booking-guide").evaluate("(el)=>getComputedStyle(el).display"),"grid")
+                self.assertEqual(page.locator(".guide-step").first.evaluate("(el)=>getComputedStyle(el).display"),"flex")
+                self.assertEqual(page.locator(".guide-step strong").first.evaluate("(el)=>getComputedStyle(el).display"),"block")
+                phone=page.locator(".guide-phone").bounding_box()
+                controls=page.locator(".guide-controls").bounding_box()
+                self.assertGreaterEqual(phone["width"],190)
+                self.assertEqual(page.locator(".guide-phone").evaluate("(el)=>getComputedStyle(el).backgroundColor"),"rgb(255, 255, 255)")
+                if width<=600: self.assertLess(phone["y"],controls["y"])
+                else: self.assertGreater(phone["x"],controls["x"])
+                for n in range(4):
+                    page.locator('[data-guide="'+str(n)+'"]').click()
+                    self.assertEqual(page.locator('[data-guide="'+str(n)+'"]').get_attribute("aria-pressed"),"true")
+                    self.assertTrue(page.locator(".guide-phone").evaluate("(el)=>el.scrollWidth<=el.clientWidth+2"))
+                for btn in page.locator("[data-install]").all():
+                    self.assertEqual(btn.evaluate("(el)=>getComputedStyle(el).display"),"flex")
+                    self.assertGreaterEqual(btn.bounding_box()["height"],44)
+                self.assertTrue(page.evaluate("document.documentElement.scrollWidth <= innerWidth + 1"))
+            self.assertEqual(legacy,[])
 
     def test_original_service_images(self):
         page,_=self.setup_page()

@@ -8,7 +8,7 @@ const output='dist';
 const modules=(await readdir('src')).filter(n=>n.endsWith('.js')).sort();
 const uiFiles=['assets/style.css',...modules.map(n=>'src/'+n)];
 const hash=createHash('sha256');
-for(const path of [...uiFiles,'sw.js']){hash.update(path+'\0');hash.update(await readFile(path));hash.update('\0');}
+for(const path of [...uiFiles,'sw.js','scripts/build.mjs']){hash.update(path+'\0');hash.update(await readFile(path));hash.update('\0');}
 const release=hash.digest('hex').slice(0,24),releaseDir='release/'+release;
 
 await rm(output,{recursive:true,force:true});
