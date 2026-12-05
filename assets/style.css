@@ -122,3 +122,20 @@ main .panel label,.locality-picker>label{font-size:var(--hh-size-label);font-wei
 main select.city-select{display:block;width:100%;min-width:0;min-height:46px;height:46px;padding:9px 34px 9px 12px;font-size:16px;line-height:1.5;border-radius:10px;color:#182d23;background-color:#fff;border:1px solid #b6c5bc}
 .locality-picker .other-city,.checkout-location .other-city{display:grid;gap:5px;margin:0;font-size:14px;line-height:1.45}.other-city input{min-height:46px;margin:0}.other-city[hidden],#locality-auth[hidden],#locality-history[hidden],#locality-email[hidden]{display:none!important}.locality-demand-form{display:grid;gap:12px}.locality-demand-form label{margin:0}.locality-demand-form .fine,.locality-demand-form [role=status]{margin:0;overflow-wrap:anywhere}.locality-demand-form [role=status]:empty{display:none}.locality-demand-form .btn{min-height:48px}
 @media(max-width:600px){main select.city-select{height:48px;min-height:48px;font-size:16px}.locality-demand-form{padding:16px}}
+
+/* Compact account screens, context-specific recovery links, and explicit guide prices. */
+main .auth-panel{width:100%;max-width:460px;padding:clamp(16px,4vw,24px);margin:16px auto 24px;display:grid;gap:12px;border-radius:16px}
+main .auth-panel h2{font-size:24px;line-height:1.25;margin:0}
+main .auth-panel label{margin:0;line-height:1.45;font-size:14px}
+main .auth-panel input:not([type=checkbox]){min-height:48px;font-size:16px;margin-top:6px}
+main .auth-panel .check{display:flex;align-items:center;min-height:44px;gap:8px;font-weight:500}
+.auth-panel .auth-password-hint{margin:-5px 0 0;color:#405b4a;font-size:13px;line-height:1.5}
+.auth-panel .auth-primary,.auth-panel .auth-recovery{display:grid;gap:6px;min-width:0}
+.auth-panel .auth-primary .btn{width:100%;min-height:48px}
+.auth-panel .auth-text-btn{display:inline-flex;justify-content:center;align-items:center;width:100%;min-height:44px;border:0;background:transparent;color:#126849;font-size:14px;font-weight:650;line-height:1.4;padding:8px;text-decoration:none;border-radius:8px}
+.auth-panel .auth-text-btn:hover{background:#edf5ef}
+.auth-panel .auth-recovery{border-top:1px solid #e1e9e2;padding-top:8px}
+.auth-panel details summary{cursor:pointer;font-size:14px;line-height:1.5;min-height:44px;padding:10px;color:#405b4a}
+.auth-recovery-links{display:grid;gap:4px}.auth-recovery-links a{min-height:44px;display:flex;align-items:center;justify-content:center;text-align:center;color:#126849;font-size:14px;font-weight:650}
+.auth-panel [hidden]{display:none!important}.auth-panel [role=status]{margin:0;font-size:14px;line-height:1.55;overflow-wrap:anywhere}.auth-panel [role=status]:empty{display:none}.auth-panel #auth-intro{margin:0}
+.price-guide-note{font-size:13px!important;line-height:1.5;color:#405b4a;margin:0!important}.price-guide-note[hidden]{display:none!important}.detail-price.estimated{font-size:15px;background:#f5f8f5;color:#365745;font-weight:650;border:1px solid #dce8df}
