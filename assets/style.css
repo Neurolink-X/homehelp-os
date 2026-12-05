@@ -204,3 +204,6 @@ main .auth-panel .check{display:flex;align-items:center;min-height:44px;gap:8px;
 .installed-app .service-photo img{width:auto;max-width:min(100%,308px)}
 
 .locality-picker .remember-area{display:flex;align-items:center;gap:9px;min-height:44px;font-size:14px;font-weight:500;line-height:1.45}.remember-area input{flex:none;width:18px;height:18px;margin:0}
+
+/* Genuine published review aggregates only. Empty states occupy no card space. */
+.service-rating{display:inline-flex;align-items:center;gap:4px;font-size:13px;line-height:1.45;font-weight:650;color:#405b4a;overflow-wrap:anywhere}.service-rating>span{color:#946411;font-size:15px}.service-rating[hidden]{display:none!important}.installed-app .service-rating{font-size:12px;line-height:1.35;flex-wrap:wrap}.detail-copy>.service-rating,.service-review-section>.service-rating{font-size:15px;margin:0 0 12px}.service-review-section #service-reviews{margin-top:8px}.service-review-section .testimonial-grid{margin-top:12px}
