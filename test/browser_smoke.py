@@ -63,17 +63,36 @@ class Smoke(unittest.TestCase):
                 if "/auth/v1/token" in url or "/auth/v1/verify" in url: payload=dict(self.session,user=dict(self.session["user"],app_metadata={"role":state["role"]}))
                 elif "/auth/v1/user" in url: payload=dict(self.session["user"],app_metadata={"role":state["role"]})
                 else: payload={}
+            elif "/rpc/homehelp_booking_sync" in url:
+                req=r.request.post_data_json
+                action=req.get("action")
+                if action=="customer":
+                    payload=[dict(x,status="worker_accepted" if x.get("status")=="assigned" else x.get("status"),city="QA City",pincode="999998") for x in state["bookings"]]
+                elif action=="worker":
+                    payload=state.get("worker_visits",[])
+                elif action=="location":
+                    payload=state.get("work_location",{})
+                elif action=="save_location":
+                    state["work_location"]=req["payload"]
+                    payload={"ok":True}
+                elif action=="admin":
+                    payload={"requested":2,"pending_offers":1,"confirmed":1,"in_progress":0,"declined_today":1,"expired_today":0,"offers":[{"id":"offer1","booking_id":"b1","state":"declined","service_slug":"hourly-help","booking_status":"requested","city":"QA City","pincode":"999998","full_name":"QA Professional","method":"same_pin","expires_at":"2027-01-01T10:00:00Z"}]}
             elif "/rpc/homehelp_worker_offer" in url:
                 action=r.request.post_data_json.get("action")
                 if action=="customer_list":
                     payload=[dict(x,status="worker_accepted" if x.get("status")=="assigned" else x.get("status")) for x in state["bookings"]]
-                elif action=="list" and role=="professional" and not state.get("offer_declined"):
+                elif action=="list" and role=="professional" and not state.get("offer_declined") and not state.get("offer_accepted"):
                     payload=[{"id":"offer1","service_slug":"hourly-help","minutes":60,"starts_at":"2027-01-01T10:00:00Z","task_slugs":[],"city":"QA City","pincode":"999998","expires_at":"2027-01-01T09:00:00Z","earning_paise":7000}]
                 elif action=="decline":
                     state["offer_declined"]=True
                     payload={"ok":True}
                 elif action=="accept":
                     state["offer_accepted"]=True
+                    state["worker_visits"]=[{"id":"b1","service_slug":"hourly-help","starts_at":"2027-01-01T10:00:00Z","minutes":60,"status":"assigned","accepted":True,"city":"QA City","pincode":"999998","address":"Fictional QA address","worker_earning_paise":7000}]
+                    payload={"ok":True}
+                elif action=="release":
+                    state["worker_visits"]=[]
+                    state["released"]=True
                     payload={"ok":True}
                 else: payload=[]
             elif "/rpc/homehelp_locality_dispatch" in url:
@@ -1289,6 +1308,38 @@ class Smoke(unittest.TestCase):
         panel.get_by_role("button",name="Refresh").click()
         panel.get_by_text("Professional accepted",exact=False).wait_for()
         self.assertEqual(page.locator("#bookings .record").count(),1)
+        self.assertEqual(page.locator("[data-booking-status]").inner_text(),"Professional confirmed")
+        self.assertIn("999998",panel.inner_text())
+        state["bookings"][0]["status"]="completed"
+        panel.get_by_role("button",name="Refresh").click()
+        page.locator("[data-booking-status]").get_by_text("Completed",exact=True).wait_for()
+        self.assertTrue(page.locator("#bookings [data-action=review]").is_visible())
+        self.assertFalse(page.locator("#bookings [data-action=cancel]").is_visible())
+
+    def test_partner_location_and_accept_release(self):
+        page,state=self.setup_page("professional",390)
+        page.goto(self.url+"/worker/")
+        form=page.locator("[data-location-form] form")
+        form.locator("[name=zone_id]").select_option("z1")
+        form.locator("[name=km]").fill("3")
+        form.get_by_role("button",name="Save work location").click()
+        form.get_by_text("Work location saved.",exact=True).wait_for()
+        self.assertEqual(state["work_location"]["max_metres"],3000)
+        page.locator("#worker-offers").get_by_role("button",name="Accept visit").click()
+        page.locator("#partner-visit-list").get_by_text("Fictional QA address",exact=True).wait_for()
+        page.once("dialog",lambda d:d.accept())
+        page.get_by_role("button",name="Release visit").click()
+        page.locator("#partner-visit-list").get_by_text("No assigned visits.",exact=True).wait_for()
+        self.assertTrue(state["released"])
+
+    def test_super_admin_live_allocation(self):
+        page,_=self.setup_page("super_admin",390)
+        page.goto(self.url+"/super-admin/")
+        page.locator("[data-tab=allocation-live]").click()
+        page.get_by_text("Live allocation monitor",exact=True).wait_for()
+        page.get_by_text("Declined today",exact=True).wait_for()
+        self.assertIn("999998",page.locator("[data-sync-body]").inner_text())
+        self.assertTrue(page.evaluate("document.documentElement.scrollWidth<=innerWidth+1"))
 
     def test_partner_self_registration_and_progress(self):
         page,state=self.setup_page("customer",390)

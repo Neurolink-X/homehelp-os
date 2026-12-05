@@ -1,0 +1,32 @@
+-- Run against a disposable database after the migration. All fixtures rolled back.
+begin;
+do $$declare a uuid:=gen_random_uuid();c uuid:=gen_random_uuid();w uuid:=gen_random_uuid();other uuid:=gen_random_uuid();z uuid;b uuid;o uuid;st timestamptz:=now()+interval '2 hours';denied boolean:=false;v jsonb;begin
+insert into auth.users(id,aud,role,email,email_confirmed_at,raw_app_meta_data) select x,'authenticated','authenticated',x||'@homehelp.test',now(),case when x=a then '{"role":"super_admin"}'::jsonb else '{}'::jsonb end from unnest(array[a,c,w,other])x;
+insert into public.zones(city,pincode,enabled) values('Booking Sync QA','999991',true) returning id into z;
+insert into public.worker_applications(user_id,full_name,phone,city,skills,status,kyc_verified,training_verified,training_passed_at,verified_skills) values(w,'QA Worker','9999999999','QA','Household help','approved',true,true,now(),array['hourly-help']);
+insert into public.professional_slots(worker_id,zone_id,available_from,available_until) values(w,z,st-interval '10 minutes',st+interval '3 hours');
+perform set_config('request.jwt.claims',jsonb_build_object('sub',a,'role','authenticated')::text,true);execute 'set local role authenticated';
+perform public.homehelp_set_tariff(z,'hourly-help',60,10000,true);
+perform public.homehelp_workspace('set_pay_rule',jsonb_build_object('zone_id',z,'service_slug','hourly-help','share_bps',7000,'enabled',true));
+perform set_config('request.jwt.claims',jsonb_build_object('sub',c,'role','authenticated')::text,true);
+insert into public.bookings(service_slug,zone_id,mode,starts_at,minutes,address,request_key,expected_price_paise) values('hourly-help',z,'scheduled',st,60,'Fictional QA location',gen_random_uuid(),10000) returning id into b;
+v:=public.homehelp_booking_sync('customer');if v->0->>'status'<>'requested' or v->0->>'pincode'<>'999991' then raise exception 'Customer receipt mismatch';end if;
+begin perform public.homehelp_booking_sync('admin');exception when others then denied:=true;end;if not denied then raise exception 'Unauthorized monitor';end if;
+execute 'reset role';perform homehelp_private.dispatch();
+select id into o from homehelp_private.booking_offers where booking_id=b and worker_id=w and state='pending';if o is null then raise exception 'Missing offer';end if;
+perform set_config('request.jwt.claims',jsonb_build_object('sub',w,'role','authenticated')::text,true);execute 'set local role authenticated';
+perform public.homehelp_booking_sync('save_location',jsonb_build_object('zone_id',z,'max_metres',3000));
+if (public.homehelp_booking_sync('location')->>'max_metres')::int<>3000 then raise exception 'Location mismatch';end if;
+if jsonb_array_length(public.homehelp_booking_sync('worker'))<>0 then raise exception 'Premature worker visit exposure';end if;
+perform public.homehelp_worker_offer('accept',o);
+v:=public.homehelp_booking_sync('worker');if v->0->>'address'<>'Fictional QA location' or v->0->>'status'<>'assigned' then raise exception 'Worker visit mismatch';end if;
+perform set_config('request.jwt.claims',jsonb_build_object('sub',c,'role','authenticated')::text,true);
+if public.homehelp_booking_sync('customer')->0->>'status'<>'worker_accepted' then raise exception 'Customer confirmation mismatch';end if;
+perform set_config('request.jwt.claims',jsonb_build_object('sub',other,'role','authenticated')::text,true);
+if jsonb_array_length(public.homehelp_booking_sync('customer'))<>0 then raise exception 'Booking ownership failed';end if;
+perform set_config('request.jwt.claims',jsonb_build_object('sub',w,'role','authenticated')::text,true);perform public.homehelp_worker_offer('release',b);
+if jsonb_array_length(public.homehelp_booking_sync('worker'))<>0 then raise exception 'Released visit remains assigned';end if;
+perform set_config('request.jwt.claims',jsonb_build_object('sub',c,'role','authenticated')::text,true);
+if public.homehelp_booking_sync('customer')->0->>'status'<>'requested' then raise exception 'Reassignment mismatch';end if;
+execute 'reset role';end;$$;
+rollback;

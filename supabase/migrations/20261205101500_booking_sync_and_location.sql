@@ -97,7 +97,7 @@ update public.bookings set worker_id=uid,status='assigned',starts_at=st where id
 insert into public.booking_events(booking_id,event,actor) values(v_b.id,'worker_accepted',uid);
 return '{"ok":true}'::jsonb;end;$$;
 
-create function public.homehelp_booking_sync(action text,payload jsonb default '{}'::jsonb) returns jsonb
+create function homehelp_private.booking_sync(action text,payload jsonb default '{}'::jsonb) returns jsonb
 language plpgsql security definer set search_path='' as $$
 declare uid uuid:=auth.uid(); ar text; result jsonb; zone uuid; metres_value int; w public.worker_applications%rowtype;
 begin
@@ -111,9 +111,11 @@ begin
    left join lateral (select accepted_at is not null as accepted from homehelp_private.dispatch_attempts d where d.booking_id=b.id and d.worker_id=b.worker_id order by d.id desc limit 1)a on true
    where b.customer_id=uid order by b.created_at desc limit 100)q;return result;
  elsif action in ('worker','location','save_location') then
-  select * into w from public.worker_applications where user_id=uid and status='approved' and kyc_verified and training_verified for update;
+  select * into w from public.worker_applications where user_id=uid and status='approved' and kyc_verified and training_verified;
   if not found then raise exception 'Verified professional required';end if;
   if action='save_location' then
+   perform 1 from public.worker_applications where user_id=uid and status='approved' and kyc_verified and training_verified for update;
+   if not found then raise exception 'Verified professional required';end if;
    zone:=(payload->>'zone_id')::uuid;metres_value:=(payload->>'max_metres')::int;
    if zone is null or metres_value is null or metres_value not between 100 and 50000 or not exists(select 1 from public.zones where id=zone and enabled) then raise exception 'Choose an active work area and valid travel preference';end if;
    insert into homehelp_private.worker_base_zones(worker_id,zone_id,max_metres) values(uid,zone,metres_value) on conflict(worker_id) do update set zone_id=excluded.zone_id,max_metres=excluded.max_metres,updated_at=now();
@@ -140,5 +142,8 @@ begin
    'offers',coalesce((select jsonb_agg(to_jsonb(q) order by q.created_at desc) from (select o.id,o.booking_id,o.state,o.created_at,o.responded_at,o.expires_at,b.service_slug,b.status as booking_status,z.city,z.pincode,w.full_name,o.method,o.distance_metres from homehelp_private.booking_offers o join public.bookings b on b.id=o.booking_id join public.zones z on z.id=b.zone_id join public.worker_applications w on w.user_id=o.worker_id order by o.created_at desc limit 50)q),'[]'::jsonb)) into result;return result;
  else raise exception 'Unknown booking sync action';end if;
 end;$$;
+revoke all on function homehelp_private.booking_sync(text,jsonb) from public,anon,authenticated;
+grant execute on function homehelp_private.booking_sync(text,jsonb) to authenticated;
+create function public.homehelp_booking_sync(action text,payload jsonb default '{}'::jsonb) returns jsonb language sql security invoker set search_path='' as $select homehelp_private.booking_sync(action,payload)$;
 revoke all on function public.homehelp_booking_sync(text,jsonb) from public,anon,authenticated;
 grant execute on function public.homehelp_booking_sync(text,jsonb) to authenticated;
