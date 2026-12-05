@@ -132,3 +132,7 @@ Build-time HTML supplies unique titles, descriptions, canonical URLs, social met
 
 ### Foreground visit updates
 Customer account displays current booking confirmation/visit progress and refreshes status every 20 seconds while visible. Professional offer panel announces new offers in-app. No background push, external message delivery or live GPS claim is made. These changes retain the existing authorization and booking history; customers can use manual Refresh or contact support if network access fails.
+
+
+### Checkout and location-first customer experience
+City estimates require explicit city selection or a user-entered PIN. No default city or assumed location. Checkout keeps service, schedule and address in memory during inline sign-in. Disabled booking actions have a visible reason and a relevant next action: check PIN, retry pricing, choose time, authenticate, enter address or request assisted service. An inactive or unknown locality can submit a support inquiry after login; it cannot create a normal booking or use a draft rate. Actual booking prices continue to use published zone tariffs and server-side validation. Full addresses are not included in assistance URLs. Phone and email use direct contact links. The interactive app walkthrough is illustrative, not an actual live booking; testimonials are published only from the moderated completed-visit feed. Reference for location-first pricing: https://www.withpronto.com/frequently-asked-questions/ .
