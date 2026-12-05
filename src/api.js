@@ -197,3 +197,5 @@ export function serviceImageUrl(path){return typeof path==='string'&&/^[0-9a-f-]
 export async function reviewPublication(action,target=null){if(!session)throw Error('Sign in required.');return request('/rest/v1/rpc/homehelp_review_publication',{method:'POST',body:JSON.stringify({action,target})},await token());}
 
 export async function localityDispatch(action,payload={}){if(!session)throw Error('Sign in required.');return request('/rest/v1/rpc/homehelp_locality_dispatch',{method:'POST',body:JSON.stringify({action,payload})},await token());}
+
+export async function workerOffer(action,target=null){if(!session)throw Error('Sign in required.');return request('/rest/v1/rpc/homehelp_worker_offer',{method:'POST',body:JSON.stringify({action,target})},await token());}

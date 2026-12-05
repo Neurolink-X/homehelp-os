@@ -20,3 +20,14 @@ console.log('All '+htmlFiles.length+' HTML routes and module graph use '+release
 const portrait=await readFile('dist/assets/professional-1fd821e8.avif');
 if(portrait.length!==13537||portrait.subarray(4,12).toString()!=='ftypavif')throw Error('Approved hero portrait missing or invalid');
 console.log('Approved original AVIF hero: '+portrait.length+' bytes.');
+
+const {indexable,origin}=await import('./seo.mjs');
+const sitemapXml=await readFile('dist/sitemap.xml','utf8'),robotsTxt=await readFile('dist/robots.txt','utf8');
+const listed=[...sitemapXml.matchAll(/<loc>(.*?)<\/loc>/g)].map(x=>x[1]);
+if(JSON.stringify(listed)!==JSON.stringify(indexable.map(r=>origin+r)))throw Error('Sitemap mismatch');
+if(!robotsTxt.includes('Sitemap: '+origin+'/sitemap.xml'))throw Error('Missing sitemap discovery');
+const titles=new Set(),descriptions=new Set();
+for(const path of htmlFiles){const route=path==='dist/index.html'?'/':'/'+path.slice(5).replace(/index\.html$/,'');const html=await readFile(path,'utf8'),pub=indexable.includes(route);if(!html.includes('<link rel="canonical" href="'+origin+route+'">'))throw Error('Canonical mismatch '+path);
+if(!html.includes('name="robots" content="'+(pub?'index, follow':'noindex, follow')))throw Error('Robots mismatch '+path);
+if(pub){const title=html.match(/<title>(.*?)<\/title>/)?.[1],desc=html.match(/name="description" content="([^"]+)"/)?.[1];if(!title||!desc||titles.has(title)||descriptions.has(desc)||!html.includes('<h1>')||!html.includes('application/ld+json')||html.includes('Loading HomeHelp'))throw Error('Missing/duplicate public SEO content '+path);titles.add(title);descriptions.add(desc);JSON.parse(html.match(/<script type="application\/ld\+json">([\s\S]*?)<\/script>/)[1]);}}
+console.log('Verified '+indexable.length+' indexable canonical routes, unique metadata, static content, JSON-LD, sitemap and private noindex.');

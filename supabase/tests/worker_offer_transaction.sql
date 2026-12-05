@@ -1,0 +1,26 @@
+begin;
+do $$declare a uuid:=gen_random_uuid();c uuid:=gen_random_uuid();w1 uuid:=gen_random_uuid();w2 uuid:=gen_random_uuid();z uuid;v_booking uuid;v_offer uuid;who uuid;other uuid;st timestamptz:=now()+interval '2 hours';v jsonb;denied boolean:=false;begin
+insert into auth.users(id,aud,role,email,raw_app_meta_data) select x,'authenticated','authenticated',x||'@homehelp.test',case when x=a then '{"role":"super_admin"}'::jsonb else '{}'::jsonb end from unnest(array[a,c,w1,w2]) x;
+insert into public.zones(city,pincode,enabled) values('Offer QA','999992',true) returning id into z;
+insert into public.worker_applications(user_id,full_name,phone,city,skills,status,kyc_verified,training_verified,training_passed_at,verified_skills) select x,'QA Worker','9999999999','QA','Help','approved',true,true,now(),array['hourly-help'] from unnest(array[w1,w2]) x;
+insert into public.professional_slots(worker_id,zone_id,available_from,available_until) select x,z,st-interval '10 minutes',st+interval '3 hours' from unnest(array[w1,w2]) x;
+perform set_config('request.jwt.claims',jsonb_build_object('sub',a,'role','authenticated')::text,true);execute 'set local role authenticated';
+perform public.homehelp_set_tariff(z,'hourly-help',60,10000,true);
+perform public.homehelp_workspace('set_pay_rule',jsonb_build_object('zone_id',z,'service_slug','hourly-help','share_bps',7000,'enabled',true));
+execute 'reset role';perform set_config('request.jwt.claims',jsonb_build_object('sub',c,'role','authenticated')::text,true);execute 'set local role authenticated';
+insert into public.bookings(service_slug,zone_id,mode,starts_at,minutes,address,request_key,expected_price_paise) values('hourly-help',z,'scheduled',st,60,'Fictional QA address',gen_random_uuid(),10000) returning id into v_booking;
+execute 'reset role';perform homehelp_private.dispatch();
+select id,worker_id into v_offer,who from homehelp_private.booking_offers where booking_id=v_booking and state='pending';if v_offer is null then raise exception 'No offer';end if;
+if exists(select 1 from public.bookings where id=v_booking and (status<>'requested' or worker_id is not null)) then raise exception 'Premature confirmation';end if;
+other:=case when who=w1 then w2 else w1 end;
+perform set_config('request.jwt.claims',jsonb_build_object('sub',other,'role','authenticated')::text,true);execute 'set local role authenticated';
+begin perform public.homehelp_worker_offer('accept',v_offer);exception when others then denied:=true;end;if not denied then raise exception 'Unauthorized acceptance';end if;
+execute 'reset role';perform set_config('request.jwt.claims',jsonb_build_object('sub',who,'role','authenticated')::text,true);execute 'set local role authenticated';
+v:=public.homehelp_worker_offer('list');if jsonb_array_length(v)<>1 or v->0?'address' or (v->0->>'earning_paise')::int<>7000 then raise exception 'Offer payload invalid: %',v;end if;
+perform public.homehelp_worker_offer('decline',v_offer);execute 'reset role';perform homehelp_private.dispatch();
+select id into v_offer from homehelp_private.booking_offers where booking_id=v_booking and worker_id=other and state='pending';if v_offer is null then raise exception 'No replacement';end if;
+perform set_config('request.jwt.claims',jsonb_build_object('sub',other,'role','authenticated')::text,true);execute 'set local role authenticated';perform public.homehelp_worker_offer('accept',v_offer);execute 'reset role';
+if not exists(select 1 from public.bookings where id=v_booking and worker_id=other and status='assigned' and worker_earning_paise=7000) then raise exception 'Acceptance failed';end if;
+if not exists(select 1 from homehelp_private.dispatch_attempts where booking_id=v_booking and worker_id=other and accepted_at is not null) then raise exception 'Missing accepted audit';end if;
+end;$$;
+rollback;
