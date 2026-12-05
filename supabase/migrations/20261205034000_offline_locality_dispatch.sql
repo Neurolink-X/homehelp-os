@@ -41,6 +41,8 @@ begin
  if new.status='requested' and new.worker_id is null then
   if new.starts_at is distinct from old.starts_at then
    delete from homehelp_private.dispatch_declines where booking_id=new.id;
+   delete from homehelp_private.dispatch_scan where booking_id=new.id;
+   delete from homehelp_private.dispatch_recovery where booking_id=new.id;
   elsif old.worker_id is not null and old.status='assigned' then
    insert into homehelp_private.dispatch_declines(booking_id,worker_id) values(new.id,old.worker_id) on conflict do nothing;
   end if;
@@ -72,6 +74,15 @@ returns void language sql set search_path='' as $$
  next_retry_at=now()+make_interval(mins=>least(15,dispatch_recovery.failures+1));
 $$;
 revoke all on function homehelp_private.record_dispatch_failure(uuid,text,text) from public,anon,authenticated;
+
+-- Rotate unfilled requests so a full first batch cannot starve later bookings.
+create table homehelp_private.dispatch_scan (
+ booking_id uuid primary key references public.bookings(id) on delete cascade,
+ checked_at timestamptz not null default clock_timestamp()
+);
+alter table homehelp_private.dispatch_scan enable row level security;
+revoke all on homehelp_private.dispatch_scan from public,anon,authenticated;
+create index hh_dispatch_scan_checked_idx on homehelp_private.dispatch_scan(checked_at);
 
 create function homehelp_private.locality_dispatch_control(action text,payload jsonb) returns jsonb
 language plpgsql security definer set search_path='' as $$
@@ -153,6 +164,8 @@ CREATE OR REPLACE FUNCTION homehelp_private.dispatch()
  SET search_path TO ''
 AS $function$
 declare b public.bookings%rowtype; candidate uuid; n int:=0; chosen_distance integer; begin
+ -- Serialize dispatch invocations without blocking a caller; row locks still protect booking updates.
+ if not pg_try_advisory_xact_lock(173302,904) then return 0; end if;
  -- Expire unanswered new assignments only; existing assignments are untouched.
  for b in select j.* from public.bookings j
  join lateral (select a.created_at from homehelp_private.dispatch_attempts a where a.booking_id=j.id and a.worker_id=j.worker_id order by a.id desc limit 1) attempt on true
@@ -160,14 +173,21 @@ declare b public.bookings%rowtype; candidate uuid; n int:=0; chosen_distance int
  and not exists(select 1 from public.booking_events ev where ev.booking_id=j.id and ev.actor=j.worker_id and ev.event='worker_accepted' and ev.created_at>=attempt.created_at)
  order by j.starts_at,j.id limit 100 for update of j skip locked loop
  begin
- update public.bookings set worker_id=null,status='requested' where id=b.id;
+ -- Recheck after acquiring the booking lock. An acceptance can commit while a scan waits.
+ if exists(select 1 from public.booking_events ev where ev.booking_id=b.id and ev.actor=b.worker_id and ev.event='worker_accepted' and ev.created_at>=coalesce((select max(a.created_at) from homehelp_private.dispatch_attempts a where a.booking_id=b.id and a.worker_id=b.worker_id),b.created_at)) then continue; end if;
+ update public.bookings set worker_id=null,status='requested' where id=b.id and status='assigned' and worker_id=b.worker_id;
+ if not found then continue; end if;
  insert into public.booking_events(booking_id,event) values(b.id,'assignment_response_timeout');
  delete from homehelp_private.dispatch_recovery where booking_id=b.id and stage='response_timeout';
  exception when others then
   perform homehelp_private.record_dispatch_failure(b.id,'response_timeout',SQLSTATE);
  end;
  end loop;
- for b in select * from public.bookings where status='requested' and not exists(select 1 from homehelp_private.dispatch_recovery d where d.booking_id=bookings.id and d.stage='allocation' and d.next_retry_at>now()) and starts_at between now()-interval '30 minutes' and now()+interval '24 hours' order by starts_at,id limit 100 for update skip locked loop
+ for b in select j.* from public.bookings j left join homehelp_private.dispatch_scan scan on scan.booking_id=j.id
+ where j.status='requested' and not exists(select 1 from homehelp_private.dispatch_recovery d where d.booking_id=j.id and d.stage='allocation' and d.next_retry_at>now())
+ and j.starts_at between now()-interval '30 minutes' and now()+interval '24 hours'
+ order by scan.checked_at asc nulls first,j.starts_at,j.id limit 100 for update of j skip locked loop
+ insert into homehelp_private.dispatch_scan(booking_id,checked_at) values(b.id,clock_timestamp()) on conflict(booking_id) do update set checked_at=excluded.checked_at;
  begin
  candidate:=null; chosen_distance:=null;
  select w.user_id, case when base.zone_id=b.zone_id then 0 else route.metres end into candidate, chosen_distance
@@ -180,14 +200,16 @@ declare b public.bookings%rowtype; candidate uuid; n int:=0; chosen_distance int
  and exists(select 1 from public.zones z where z.id=b.zone_id and z.enabled) and not exists(select 1 from public.bookings other where other.worker_id=w.user_id and other.status in ('assigned','en_route','in_progress') and (other.status in ('en_route','in_progress') or (tstzrange(other.starts_at,other.starts_at+make_interval(mins=>other.minutes),'[)') && tstzrange(greatest(b.starts_at,now()),greatest(b.starts_at,now())+make_interval(mins=>b.minutes),'[)'))))
  order by (case when base.zone_id=b.zone_id then 0 when route.metres is not null then 1 else 2 end), route.metres asc nulls last, (select count(*) from public.bookings j where j.worker_id=w.user_id and j.status='completed' and j.starts_at>=now()-interval '7 days'),w.created_at,w.user_id limit 1 for update of w skip locked;
  if candidate is not null then
- if not exists(select 1 from public.bookings other where other.worker_id=candidate and other.status in ('assigned','en_route','in_progress') and tstzrange(other.starts_at,other.starts_at+make_interval(mins=>other.minutes),'[)') && tstzrange(greatest(b.starts_at,now()),greatest(b.starts_at,now())+make_interval(mins=>b.minutes),'[)')) then
+ if not exists(select 1 from public.bookings other where other.worker_id=candidate and other.status in ('assigned','en_route','in_progress') and (other.status in ('en_route','in_progress') or (tstzrange(other.starts_at,other.starts_at+make_interval(mins=>other.minutes),'[)') && tstzrange(greatest(b.starts_at,now()),greatest(b.starts_at,now())+make_interval(mins=>b.minutes),'[)')))) then
  update public.bookings set worker_id=candidate,status='assigned',starts_at=greatest(b.starts_at,now()) where id=b.id; insert into homehelp_private.dispatch_attempts(booking_id,worker_id,distance_metres,method) values(b.id,candidate,chosen_distance,case when chosen_distance=0 then 'same_pin' when chosen_distance is not null then 'configured_distance' else 'declared_service_zone' end); n:=n+1;
  end if; end if;
  delete from homehelp_private.dispatch_recovery where booking_id=b.id and stage='allocation';
  exception when others then
   perform homehelp_private.record_dispatch_failure(b.id,'allocation',SQLSTATE);
  end;
- end loop; return n;
+ end loop;
+ delete from homehelp_private.dispatch_scan scan using public.bookings j where j.id=scan.booking_id and j.status<>'requested';
+ return n;
 end; $function$;
 
 -- Cover foreign keys flagged by production performance advisor; retain existing indexes.
@@ -229,3 +251,12 @@ alter policy admin_peak_read on public.peak_prices using(
  (select homehelp_private."current_role"())='super_admin' or
  (enabled and exists(select 1 from public.zones z where z.id=peak_prices.zone_id and z.enabled)
  and exists(select 1 from public.services s where s.slug=peak_prices.service_slug and s.active)));
+
+-- Customer-visible history is filtered at the database, not just the frontend.
+alter policy events_read on public.booking_events using (
+ exists(select 1 from public.bookings b where b.id=booking_events.booking_id and
+ ((select homehelp_private."current_role"()) in ('admin','super_admin')
+ or b.worker_id=(select auth.uid())
+ or (b.customer_id=(select auth.uid()) and booking_events.event in
+ ('requested','assigned','worker_accepted','en_route','in_progress','completed','cancelled','expired','rescheduled'))))
+);
