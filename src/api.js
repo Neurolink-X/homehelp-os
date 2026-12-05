@@ -3,12 +3,66 @@ const KEY = 'sb_publishable_H0OZboIGN-oZ8c01y3FOcw_bziBVzX7';
 let session = null;
 try { session = JSON.parse(sessionStorage.getItem('homehelp-session') || 'null'); } catch {}
 export const getSession = () => session;
-function save(value){session=value; if(value) sessionStorage.setItem('homehelp-session',JSON.stringify(value));else sessionStorage.removeItem('homehelp-session');}
+function save(value){if(!value){diagnosticQueue.length=0;reportOwner=null;lastReport=0;}session=value; if(value) sessionStorage.setItem('homehelp-session',JSON.stringify(value));else sessionStorage.removeItem('homehelp-session');}
+// Never expose database errors, schema names, tokens, or network exception strings to UI.
+const safeMessages=new Map([
+ ['Invalid login credentials','Email or password is incorrect.'],
+ ['Email not confirmed','Please verify your email before signing in.'],
+ ['User already registered','This email is already registered. Please sign in.'],
+ ['Price changed; review your updated quote','The price has changed. Please review the updated total.'],
+ ['Area not serviceable','This area is not available for booking yet.'],
+ ['Service unavailable','This service is not available for booking yet.'],
+ ['Price not configured for this locality and duration','Please select another available service or duration.'],
+ ['Choose a future booking time','Please choose a future booking time.'],
+ ['Booking can no longer be changed','This visit can no longer be changed.'],
+ ['Assigned professional required','This visit is no longer assigned to you. Refresh your visits.'],
+ ['Invalid status transition','This visit has changed. Refresh before continuing.'],
+ ['Authentication required','Please sign in to continue.'],
+ ['Not authorized','You do not have permission for this action.'],
+ ['Admin permission required','You do not have permission for this action.'],
+ ['Super admin permission required','You do not have permission for this action.'],
+ ['Slot has an assigned visit','This shift has a visit assigned.'],
+ ['Invalid availability slot','Please check your availability dates and times.'],
+ ['Professional approval required','Professional approval is required.'],
+ ['Select verified service skills','Please select verified service skills.'],
+ ['Identity, training and verified skills are required','Complete identity, training and skill verification first.'],
+ ['Choose two different localities','Choose two different localities.'],
+ ['Choose enabled localities in the same city','Choose available localities in the same city.'],
+ ['Choose an approved worker and enabled locality','Choose an approved professional and available locality.']
+]);
+export function safeApiMessage(status,raw=''){
+ if(safeMessages.has(raw))return safeMessages.get(raw);
+ if(status===401)return 'Please sign in again.';
+ if(status===403)return 'You do not have permission for this action.';
+ if(status===429)return 'Please try again in a moment.';
+ if(status===409)return 'This request may already exist. Please refresh and check.';
+ if(status===0)return 'Connection interrupted. Please try again.';
+ return 'Could not complete this action. Please try again.';
+}
+export class ApiFailure extends Error{
+ constructor(status,raw='',uncertain=false){super(safeApiMessage(status,raw));this.name='ApiFailure';this.status=status;this.uncertain=uncertain;}
+}
+export function retryableRead(status){return [0,408,429,500,502,503,504].includes(status);}
 async function request(path,opts={},token){
- let response;try{response=await fetch(BASE+path,{...opts,headers:{apikey:KEY,...(token&&token!==KEY?{Authorization:'Bearer '+token}:{}),'Content-Type':'application/json',...(opts.headers||{})},signal:AbortSignal.timeout(12000)});}catch(err){if(!path.includes('homehelp_enterprise')&&!path.includes('/auth/'))reportError('network',0);throw err;}
- const raw=await response.text();let data=null;try{data=raw?JSON.parse(raw):null}catch{}
- if(!response.ok){if(!path.includes('/auth/')&&!path.includes('homehelp_enterprise'))reportError('api',response.status);throw new Error(data?.msg||data?.message||data?.error_description||'Request failed. Please retry.');}
- return data;
+ const isRead=!opts.method||opts.method==='GET';
+ const reportable=!path.includes('homehelp_enterprise')&&!path.includes('/auth/');
+ for(let attempt=0;attempt<2;attempt++){
+  let response,raw;
+  try{
+   response=await fetch(BASE+path,{...opts,headers:{apikey:KEY,...(token&&token!==KEY?{Authorization:'Bearer '+token}:{}),'Content-Type':'application/json',...(opts.headers||{})},signal:AbortSignal.timeout(isRead?6000:12000)});
+   raw=await response.text();
+  }catch{
+   if(isRead&&attempt===0&&(typeof navigator==='undefined'||navigator.onLine!==false)){await new Promise(resolve=>setTimeout(resolve,300));continue;}
+   if(reportable)reportError('network',0);
+   throw new ApiFailure(0,'',!isRead);
+  }
+  let data=null;try{data=raw?JSON.parse(raw):null}catch{}
+  if(response.ok&&(!raw||data!==null))return data;
+  const status=response.ok?502:response.status;
+  if(isRead&&attempt===0&&retryableRead(status)&&status!==429){await new Promise(resolve=>setTimeout(resolve,300));continue;}
+  if(reportable)reportError('api',status);
+  throw new ApiFailure(status,data?.msg||data?.message||data?.error_description||'',!isRead&&retryableRead(status));
+ }
 }
 export async function auth(email,password,signup=false){
  const data=await request('/auth/v1/'+(signup?'signup':'token?grant_type=password'),{method:'POST',body:JSON.stringify({email,password})});
@@ -16,7 +70,7 @@ export async function auth(email,password,signup=false){
 }
 export async function signout(){try{if(session)await request('/auth/v1/logout',{method:'POST'},session.access_token)}finally{save(null)}}
 let refreshing;
-async function token(){if(!session)return KEY;if(session.expires_at*1000<Date.now()+30000){try{if(!refreshing)refreshing=request('/auth/v1/token?grant_type=refresh_token',{method:'POST',body:JSON.stringify({refresh_token:session.refresh_token})}).then(save).finally(()=>{refreshing=null});await refreshing}catch(e){save(null);throw new Error('Session expired. Please sign in again.')}}return session.access_token;}
+async function token(){if(!session)return KEY;if(session.expires_at*1000<Date.now()+30000){try{if(!refreshing)refreshing=request('/auth/v1/token?grant_type=refresh_token',{method:'POST',body:JSON.stringify({refresh_token:session.refresh_token})}).then(save).finally(()=>{refreshing=null});await refreshing}catch(e){if(e instanceof ApiFailure&&[400,401,403].includes(e.status)){save(null);throw new Error('Session expired. Please sign in again.');}throw e;}}return session.access_token;}
 const inflightReads=new Map();
 export async function read(table,query='select=*'){const access=await token(),path='/rest/v1/'+table+'?'+query,key=access+'|'+path;if(inflightReads.has(key))return inflightReads.get(key);const pending=request(path,{},access).finally(()=>inflightReads.delete(key));inflightReads.set(key,pending);return pending;}
 export async function insert(table,body){if(!session)throw new Error('Please sign in first.');return request('/rest/v1/'+table,{method:'POST',headers:{Prefer:'return=representation'},body:JSON.stringify(body)},await token())}
@@ -28,10 +82,36 @@ export async function saveTariff(body){if(!session)throw new Error('Please sign 
 export async function workspace(action,payload={}){if(!session)throw new Error('Please sign in first.');return request('/rest/v1/rpc/homehelp_workspace',{method:'POST',body:JSON.stringify({action,payload})},await token());}
 
 export async function enterprise(action,payload={}){if(!session)throw Error('Please sign in first.');return request('/rest/v1/rpc/homehelp_enterprise',{method:'POST',body:JSON.stringify({action,payload})},await token());}
-let lastReport=0;
-export function reportError(kind,status=0){if(!session||Date.now()-lastReport<15000)return;lastReport=Date.now();const part=location.pathname.split('/')[1]||'home';const route=['home','services','book','cart','account','worker','admin','super-admin'].includes(part)?part:'other';enterprise('report_error',{kind,status,route}).catch(()=>{});}
-if(typeof window!=='undefined'){window.addEventListener('error',()=>reportError('runtime'));window.addEventListener('unhandledrejection',()=>reportError('runtime'));}
-
+// Small in-memory, account-scoped diagnostic buffer: no request body, URL, IDs or raw error.
+let lastReport=0,reporting=false,reportOwner=null;
+const diagnosticQueue=[];
+async function flushDiagnostics(){
+ const owner=session?.user?.id;
+ if(!owner||owner!==reportOwner){diagnosticQueue.length=0;reportOwner=owner;return;}
+ if(reporting||!diagnosticQueue.length||(typeof navigator!=='undefined'&&navigator.onLine===false))return;
+ reporting=true;try{
+  while(diagnosticQueue.length&&session?.user?.id===owner){
+   const item=diagnosticQueue[0];
+   await enterprise('report_error',item);
+   if(diagnosticQueue[0]===item)diagnosticQueue.shift();
+  }
+ }catch{}finally{reporting=false;}
+}
+export function reportError(kind,status=0){
+ const owner=session?.user?.id;if(!owner||typeof location==='undefined')return;
+ if(reportOwner!==owner){diagnosticQueue.length=0;reportOwner=owner;lastReport=0;}
+ if(Date.now()-lastReport<15000)return;lastReport=Date.now();
+ const part=location.pathname.split('/')[1]||'home',route=['home','services','book','cart','account','worker','admin','super-admin'].includes(part)?part:'other';
+ if(diagnosticQueue.length>=10)diagnosticQueue.shift();
+ diagnosticQueue.push({kind:['network','api','runtime'].includes(kind)?kind:'runtime',status:Number.isInteger(status)&&status>=0&&status<=599?status:0,route});
+ void flushDiagnostics();
+}
+if(typeof window!=='undefined'){
+ window.addEventListener('error',()=>reportError('runtime'));
+ window.addEventListener('unhandledrejection',()=>reportError('runtime'));
+ window.addEventListener('online',()=>void flushDiagnostics());
+ window.addEventListener('focus',()=>void flushDiagnostics());
+}
 export async function uploadServicePhoto(file){if(!session)throw Error('Sign in required.');if(!file||!['image/jpeg','image/png','image/webp'].includes(file.type)||file.size>8000000)throw Error('Choose a JPG, PNG or WebP under 8 MB.');const bitmap=await createImageBitmap(file);let blob;try{if(Math.min(bitmap.width,bitmap.height)<360)throw Error('Choose a sharp photo at least 360 pixels on each side.');const scale=Math.min(1,1000/Math.max(bitmap.width,bitmap.height)),canvas=document.createElement('canvas');canvas.width=Math.round(bitmap.width*scale);canvas.height=Math.round(bitmap.height*scale);canvas.getContext('2d').drawImage(bitmap,0,0,canvas.width,canvas.height);for(const quality of [.86,.76,.66,.56]){blob=await new Promise(resolve=>canvas.toBlob(resolve,'image/webp',quality));if(blob?.size<=262144&&blob.type==='image/webp')break;}if(!blob||blob.size>262144||blob.type!=='image/webp')throw Error('Unable to compress photo within 256 KB.');}finally{bitmap.close();}const path=crypto.randomUUID()+'.webp';await request('/storage/v1/object/service-images/'+path,{method:'POST',headers:{'Content-Type':'image/webp','x-upsert':'false'},body:blob},await token());return path;}
 export function serviceImageUrl(path){return typeof path==='string'&&/^[0-9a-f-]{36}[.]webp$/.test(path)?BASE+'/storage/v1/object/public/service-images/'+path:null;}
 
