@@ -1,4 +1,5 @@
 import {enterprise,read,operation,signout,uploadServicePhoto,serviceImageUrl,reviewPublication,localityDispatch,workerOffer} from './api.js';
+import {skeleton} from './loading.js';
 import {catalog} from './catalog.js';
 const e=v=>String(v??'').replace(/[&<>"']/g,x=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[x]));
 const money=v=>new Intl.NumberFormat('en-IN',{style:'currency',currency:'INR'}).format(Number(v||0)/100);
@@ -34,7 +35,7 @@ export function mountEnterprise(el,role,refreshLegacy,scopes=[]){
  const labels=Object.fromEntries(tabGroups.flatMap(x=>x[1]));
  function message(v){feedback.textContent=v;}
  async function render(){
-  const seq=++generation,tab=current;message('');host.innerHTML='<p role="status">Loading records…</p>';for(const [k,n] of legacy)n.hidden=k!==tab;
+  const seq=++generation,tab=current;message('');host.innerHTML=skeleton('dashboard','Loading records…');for(const [k,n] of legacy)n.hidden=k!==tab;
   el.querySelector('#ops-title').textContent=labels[tab]||tab;el.querySelectorAll('[data-tab]').forEach(x=>x.setAttribute('aria-current',String(x.dataset.tab===tab)));
   try{
    let html=tab==='restricted'?'<p>No permissions assigned. Contact your super administrator.</p>':'';
