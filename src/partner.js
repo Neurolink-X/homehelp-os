@@ -31,3 +31,14 @@ export async function recruitmentPanel(el){
  list.onclick=async ev=>{const b=ev.target.closest('button');if(!b||busy)return;if(b.dataset.page){offset=Math.max(0,offset+(b.dataset.page==='next'?25:-25));await load();return;}if(!b.dataset.revoke||!confirm('Revoke this unclaimed invitation?'))return;busy=true;b.disabled=true;try{await recruitment('revoke',{id:b.dataset.revoke});status.textContent='Invitation revoked.';await load();}catch(err){status.textContent=err.message;b.disabled=false;}finally{busy=false;}};
  await load();
 }
+
+// Deep-linkable section navigation, with a non-JS anchor fallback. Keep offers visible to avoid missed work.
+export function bindPartnerSections(el){
+ const nav=el.querySelector('.partner-nav');if(!nav)return;
+ const links=[...nav.querySelectorAll('a')],valid=new Set(links.map(a=>a.hash));
+ function select(hash,scroll=false){if(!valid.has(hash))hash='#worker-offers';for(const a of links){if(a.hash===hash)a.setAttribute('aria-current','location');else a.removeAttribute('aria-current');}if(scroll){const node=el.querySelector(hash);if(node)node.scrollIntoView({block:'start',behavior:'auto'});}}
+ nav.addEventListener('click',e=>{const a=e.target.closest('a');if(!a||!valid.has(a.hash))return;e.preventDefault();if(location.hash!==a.hash)history.pushState(null,'',a.hash);select(a.hash,true);});
+ const update=()=>{if(!el.isConnected){removeEventListener('popstate',update);removeEventListener('hashchange',update);return;}select(location.hash,true);};addEventListener('popstate',update);addEventListener('hashchange',update);
+ select(location.hash,valid.has(location.hash));
+ const cleanup=new MutationObserver(()=>{if(!el.isConnected){cleanup.disconnect();removeEventListener('popstate',update);removeEventListener('hashchange',update);}});cleanup.observe(document.querySelector('main'),{childList:true,subtree:true});
+}

@@ -858,6 +858,30 @@ class Smoke(unittest.TestCase):
         admin.locator("[data-tab=overview]").wait_for()
         self.assertEqual(admin.locator("[data-tab=feedback], [data-tab=recurring]").count(),0)
 
+    def test_dashboard_section_links_and_catalogue_recovery(self):
+        page,_=self.setup_page("super_admin",390)
+        page.goto(self.url+"/super-admin/?section=customer-directory")
+        page.locator('[data-tab=customer-directory][aria-current=true]').wait_for()
+        page.locator('[data-tab=professional-directory]').click()
+        self.assertIn("section=professional-directory",page.url)
+        page.reload()
+        page.locator('[data-tab=professional-directory][aria-current=true]').wait_for()
+        page.locator('[data-tab=order-control]').click()
+        page.go_back()
+        page.locator('[data-tab=professional-directory][aria-current=true]').wait_for()
+        page.get_by_role("button",name="Sections",exact=True).click()
+        page.locator('.ops-nav-search input').fill("Customer directory")
+        self.assertTrue(page.locator('[data-tab=customer-directory]').is_visible())
+        self.assertFalse(page.locator('[data-tab=order-control]').is_visible())
+        guest,_=self.setup_page(width=390)
+        guest.goto(self.url+"/services/?q=nonexistent-service")
+        guest.get_by_role("button",name="Show all services").click()
+        self.assertEqual(guest.locator("#search").input_value(),"")
+        self.assertGreater(guest.locator("#results .service").count(),0)
+        guest.goto(self.url+"/services/laundry/")
+        guest.locator("#related-services .service").first.wait_for()
+        self.assertIn("iron-fold",guest.locator("#related-services .service").first.get_attribute("href"))
+
     def test_responsive_staff_tabs(self):
         for width in (320,768,1440):
             page,_=self.setup_page("super_admin",width)

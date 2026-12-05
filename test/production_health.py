@@ -21,7 +21,10 @@ def fetch(url, headers=None):
 
 def main():
     release = None
-    for route in ("/", "/services/", "/cities/", "/book/", "/cart/", "/account/", "/faq/", "/how-it-works/", "/support/", "/professionals/", "/locality/", "/privacy/", "/terms/", "/cancellation/", "/worker/", "/admin/", "/super-admin/"):
+    routes = ("/", "/services/", "/cities/", "/book/", "/cart/", "/account/", "/faq/", "/how-it-works/", "/support/", "/professionals/", "/locality/", "/privacy/", "/terms/", "/cancellation/", "/worker/", "/admin/", "/super-admin/")
+    services = tuple("/" + p.parent.as_posix() + "/" for p in sorted(Path("services").glob("*/index.html")))
+    assert services, "No service detail routes discovered"
+    for route in routes + services:
         html = fetch(BASE + route).decode("utf-8")
         marker = re.search(r'name="homehelp-release" content="([0-9a-f]{24})"', html)
         assert marker, f"Missing release marker: {route}"
@@ -31,6 +34,8 @@ def main():
         assert f'/release/{release}/style.css' in html and f'/release/{release}/app.js' in html, "Asset reference mismatch"
     assert b"--homehelp-ui-contract" in fetch(f"{BASE}/release/{release}/style.css")
     assert fetch(f"{BASE}/release/{release}/app.js").strip(), "Empty app script"
+    partner = json.loads(fetch(BASE + "/worker/manifest.webmanifest"))
+    assert partner.get("id") == "/worker/" and partner.get("start_url") == "/worker/", "Partner manifest mismatch"
     # The same deliberately public key used by the public client, never a service-role key.
     match = re.search(r"const KEY\s*=\s*['\"](sb_publishable_[A-Za-z0-9_-]+)['\"]", Path("src/api.js").read_text())
     assert match, "Missing public API configuration"
