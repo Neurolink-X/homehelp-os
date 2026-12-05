@@ -147,7 +147,7 @@ function dedupRead(table,query,access){
 }
 export async function read(table,query='select=*'){return dedupRead(table,query,await token());}
 // Public browsing never waits for private account refresh. Database RLS still governs all rows.
-const publicTables=new Set(['services','zones','service_prices','peak_prices','public_testimonials']);
+const publicTables=new Set(['services','zones','service_prices','peak_prices','public_testimonials','public_service_ratings']);
 export function readPublic(table,query='select=*'){
  if(!publicTables.has(table))return Promise.reject(Error('Public read not permitted.'));
  return dedupRead(table,query,KEY);
