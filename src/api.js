@@ -203,3 +203,5 @@ export async function workerOffer(action,target=null){if(!session)throw Error('S
 export async function recruitment(action,payload={}){if(!session)throw Error('Sign in required.');return request('/rest/v1/rpc/homehelp_recruitment',{method:'POST',body:JSON.stringify({action,payload})},await token());}
 
 export async function workforce(action,payload={}){if(!session)throw Error('Sign in required.');return request('/rest/v1/rpc/homehelp_workforce',{method:'POST',body:JSON.stringify({action,payload})},await token());}
+
+export async function bookingSync(action,payload={}){if(!session)throw Error('Sign in required.');return request('/rest/v1/rpc/homehelp_booking_sync',{method:'POST',body:JSON.stringify({action,payload})},await token());}
