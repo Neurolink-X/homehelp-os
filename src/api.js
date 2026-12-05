@@ -3,7 +3,14 @@ const KEY = 'sb_publishable_H0OZboIGN-oZ8c01y3FOcw_bziBVzX7';
 let session = null;
 try { session = JSON.parse(sessionStorage.getItem('homehelp-session') || 'null'); } catch {}
 export const getSession = () => session;
-function save(value){if(session?.user?.id!==value?.user?.id||!value){diagnosticQueue.length=0;reportOwner=null;lastReport=0;}session=value; if(value) sessionStorage.setItem('homehelp-session',JSON.stringify(value));else sessionStorage.removeItem('homehelp-session');}
+let sessionEpoch=0;
+function save(value){
+ if(session?.user?.id!==value?.user?.id||!value){diagnosticQueue.length=0;reportOwner=null;lastReport=0;}
+ session=value;
+ try{if(value)sessionStorage.setItem('homehelp-session',JSON.stringify(value));else sessionStorage.removeItem('homehelp-session');}catch{}
+}
+function replaceSession(value){sessionEpoch++;save(value);}
+
 // Never expose database errors, schema names, tokens, or network exception strings to UI.
 const safeMessages=new Map([
  ['Invalid login credentials','Email or password is incorrect.'],
@@ -75,7 +82,7 @@ export async function auth(email,password,signup=false){
  let data;
  try{data=await request('/auth/v1/'+path,{method:'POST',body:JSON.stringify({email,password})});}
  catch(e){if(signup&&e instanceof ApiFailure&&e.message==='This email is already registered. Please sign in.')return {};throw e;}
- if(data?.access_token)save(data);return data||{};
+ if(data?.access_token)replaceSession(data);return data||{};
 }
 export async function sendAuthEmail(email,kind){
  if(!['verify','reset'].includes(kind))throw Error('Invalid request.');
@@ -97,19 +104,39 @@ export async function finishVerification(sessionData){
 export async function setRecoveredPassword(verified,password){
  if(!validNewPassword(password))throw Error('Choose a password of at least 12 characters (maximum 72 bytes).');
  await request('/auth/v1/user',{method:'PUT',body:JSON.stringify({password})},verified.access_token);
- try{await request('/auth/v1/logout?scope=global',{method:'POST'},verified.access_token);}catch{save(null);return {revoked:false};}
- save(null);return {revoked:true};
+ try{await request('/auth/v1/logout?scope=global',{method:'POST'},verified.access_token);}catch{replaceSession(null);return {revoked:false};}
+ replaceSession(null);return {revoked:true};
 }
 export async function refreshAccount(){
  if(!session)return null;
  const access=await token(),current=session;
- let user;try{user=await request('/auth/v1/user',{},access);}catch(e){if(e instanceof ApiFailure&&[401,403].includes(e.status)&&session===current)save(null);throw e;}
+ let user;try{user=await request('/auth/v1/user',{},access);}catch(e){if(e instanceof ApiFailure&&[401,403].includes(e.status)&&session===current)replaceSession(null);throw e;}
  if(session!==current||!user?.id||user.id!==current.user?.id)throw Error('Could not verify your account. Please sign in again.');
  save({...current,user});return user;
 }
-export async function signout(){try{if(session)await request('/auth/v1/logout',{method:'POST'},session.access_token)}finally{save(null)}}
+export async function signout(){const old=session;replaceSession(null);if(old)await request('/auth/v1/logout?scope=local',{method:'POST'},old.access_token).catch(()=>{});}
 let refreshing;
-async function token(){if(!session)return KEY;if(session.expires_at*1000<Date.now()+30000){try{if(!refreshing)refreshing=request('/auth/v1/token?grant_type=refresh_token',{method:'POST',body:JSON.stringify({refresh_token:session.refresh_token})}).then(save).finally(()=>{refreshing=null});await refreshing}catch(e){if(e instanceof ApiFailure&&[400,401,403].includes(e.status)){save(null);throw new Error('Session expired. Please sign in again.');}throw e;}}return session.access_token;}
+async function token(){
+ if(!session)return KEY;
+ const epoch=sessionEpoch,original=session;
+ if(Number(session.expires_at)*1000<Date.now()+30000){
+  try{
+   if(!refreshing||refreshing.epoch!==epoch){
+    const task={epoch,promise:null};
+    task.promise=request('/auth/v1/token?grant_type=refresh_token',{method:'POST',body:JSON.stringify({refresh_token:original.refresh_token})})
+     .then(data=>{if(sessionEpoch!==epoch||!session)throw Error('Account changed. Please sign in again.');if(!data?.access_token||data.user?.id!==original.user?.id)throw new ApiFailure(401);save(data);})
+     .finally(()=>{if(refreshing===task)refreshing=null;});
+    refreshing=task;
+   }
+   await refreshing.promise;
+  }catch(e){
+   if(sessionEpoch===epoch&&e instanceof ApiFailure&&[400,401,403].includes(e.status)){replaceSession(null);throw Error('Session expired. Please sign in again.');}
+   throw e;
+  }
+ }
+ if(sessionEpoch!==epoch||!session)throw Error('Account changed. Please sign in again.');
+ return session.access_token;
+}
 const inflightReads=new Map();
 export async function read(table,query='select=*'){const access=await token(),path='/rest/v1/'+table+'?'+query,key=access+'|'+path;if(inflightReads.has(key))return inflightReads.get(key);const pending=request(path,{},access).finally(()=>inflightReads.delete(key));inflightReads.set(key,pending);return pending;}
 export async function insert(table,body){if(!session)throw new Error('Please sign in first.');return request('/rest/v1/'+table,{method:'POST',headers:{Prefer:'return=representation'},body:JSON.stringify(body)},await token())}
