@@ -362,7 +362,8 @@ class Smoke(unittest.TestCase):
         self.assertTrue(page.locator("#time").is_visible())
         page.locator(".app-checkout-scope summary").click()
         self.assertIn("Included:",page.locator("#checkout-scope-copy").inner_text())
-        self.assertEqual(page.locator(".app-bottom-nav [aria-current=page]").inner_text().strip(),"Cart")
+        self.assertEqual(page.locator(".app-bottom-nav [aria-current=page] > span").first.inner_text(),"Cart")
+        self.assertEqual(page.locator("#app-cart-count").inner_text(),"1")
         self.assertTrue(page.evaluate("document.documentElement.scrollWidth<=innerWidth+1"))
         self.assertEqual(len(state["bookings"]),0)
 
