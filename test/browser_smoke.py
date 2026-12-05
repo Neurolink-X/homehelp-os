@@ -49,7 +49,7 @@ class Smoke(unittest.TestCase):
         page.on("pageerror",lambda e: errors.append(str(e)))
         self.addCleanup(lambda: self.assertEqual(errors,[]))
         self.session={"access_token":"fixture-token","refresh_token":"fixture-refresh","expires_at":4102444800,"user":{"id":"00000000-0000-0000-0000-000000000001","app_metadata":{"role":role or "customer"}}}
-        state={"bookings":[],"operations":[]}
+        state={"bookings":[],"operations":[],"support":[]}
         def route(r):
             url=r.request.url
             method=r.request.method
@@ -88,6 +88,10 @@ class Smoke(unittest.TestCase):
                     body=r.request.post_data_json
                     state["bookings"].append(dict(body,id="b1",status="requested",total_paise=12000))
                 payload=state["bookings"]
+            elif "/rest/v1/support_tickets" in url:
+                if method=="POST":
+                    state["support"].append(dict(r.request.post_data_json,id="ticket1",status="open",created_at="2026-12-05T03:00:00Z"))
+                payload=state["support"]
             elif "/rest/v1/worker_applications" in url and role in ("admin","super_admin","professional"):
                 payload=[{"id":"w1","full_name":"QA Professional","city":"QA City","skills":"Household help","status":"approved" if role=="professional" else "pending","verified_skills":[]}]
             r.fulfill(status=200,headers=headers,body=json.dumps(payload))
@@ -337,6 +341,35 @@ class Smoke(unittest.TestCase):
         page.locator("#detail-price").get_by_text("Est. ₹159.00",exact=False).wait_for()
         self.assertIn("booking not confirmed",page.locator("#detail-price").inner_text())
         self.assertEqual(page.locator("#estimate-city").input_value(),"Kanpur")
+
+    def test_assisted_request_and_contact(self):
+        page,state=self.setup_page("customer",320)
+        page.goto(self.url+"/book/?mode=scheduled&service=bathroom")
+        page.locator("#assist-booking").wait_for()
+        page.locator("#assist-booking").click()
+        form=page.locator("#assisted-form")
+        form.wait_for()
+        self.assertEqual(form.locator("[name=service_slug]").input_value(),"bathroom")
+        self.assertEqual(form.locator("[name=mode]").input_value(),"scheduled")
+        form.locator("[name=city]").fill("Kanpur")
+        form.locator("[name=pincode]").fill("208021")
+        form.locator("[name=phone]").fill("9999999999")
+        form.locator("[name=consent]").check()
+        form.get_by_role("button",name="Send service inquiry").click()
+        page.get_by_role("heading",name="Request received").wait_for()
+        self.assertEqual(len(state["support"]),1)
+        self.assertEqual(len(state["bookings"]),0)
+        self.assertIn("208021",state["support"][0]["subject"])
+        page.get_by_role("link",name="View support requests").click()
+        page.locator("#support-history").get_by_text("Assisted visit",exact=False).wait_for()
+        self.assertTrue(page.locator('a[href="tel:+919889305803"]').count()>0)
+        self.assertTrue(page.locator('a[href="mailto:neurolinkx1@gmail.com"]').count()>0)
+        self.assertTrue(page.evaluate("document.documentElement.scrollWidth <= innerWidth + 1"))
+        guest,_=self.setup_page()
+        guest.goto(self.url+"/support/?assist=1")
+        guest.locator("#login").wait_for()
+        self.assertTrue(guest.locator('a[href="tel:+919889305803"]').count()>0)
+        self.assertEqual(guest.locator("#assisted-form").count(),0)
 
     def test_approved_responsive_hero(self):
         for width in (320,390,768,1024,1440):
