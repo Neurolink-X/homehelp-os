@@ -21,7 +21,7 @@ const pages={
 };
 for(const s of catalog){const d=details[s.slug];pages['/services/'+s.slug+'/']={title:s.name+' Service & Visit Details | HomeHelp',h1:s.name,description:d.description+' '+d.includes+' Check local availability before booking.',image:'/assets/services/'+s.slug+'.webp',body:p(d.description)+'<h2>What is included</h2>'+p(d.includes)+'<h2>Scope and exclusions</h2>'+p(d.excludes)+'<h2>Pricing and availability</h2>'+p(care)+request+'<p>'+link('/services/','Browse all household services')+'</p>',service:s};}
 export const indexable=Object.keys(pages).sort();
-const privateTitles={'/book/':'Request a household visit','/cart/':'Your selected services','/account/':'Your HomeHelp account','/worker/':'Professional workspace','/admin/':'Operations workspace','/super-admin/':'Super administrator workspace','/privacy/':'Draft privacy notice','/terms/':'Draft service terms','/cancellation/':'Draft cancellation policy'};
+const privateTitles={'/expenses/':'Monthly expense tracker','/book/':'Request a household visit','/cart/':'Your selected services','/account/':'Your HomeHelp account','/worker/':'Professional workspace','/admin/':'Operations workspace','/super-admin/':'Super administrator workspace','/privacy/':'Draft privacy notice','/terms/':'Draft service terms','/cancellation/':'Draft cancellation policy'};
 const meta=(name,value)=>'<meta name="'+name+'" content="'+escape(value)+'">';
 const og=(name,value)=>'<meta property="'+name+'" content="'+escape(value)+'">';
 export function seoHTML(html,path){

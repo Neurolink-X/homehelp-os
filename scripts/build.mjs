@@ -4,7 +4,7 @@ import {createHash} from 'node:crypto';
 import {seoHTML,sitemap,robots} from './seo.mjs';
 import {appIcons} from './app-icons.mjs';
 import {skeleton} from '../src/loading.js';
-const dirs=['account','admin','assets','book','cancellation','cart','cities','faq','how-it-works','locality','privacy','professionals','services','src','super-admin','support','terms','worker'];
+const dirs=['account','admin','assets','book','cancellation','cart','cities','expenses','faq','how-it-works','locality','privacy','professionals','services','src','super-admin','support','terms','worker'];
 const root=['index.html','manifest.webmanifest','sw.js'];
 const allowed=new Set(['.html','.css','.js','.svg','.webp','.avif','.png','.jpg','.jpeg','.webmanifest','.ico']);
 const output='dist';
@@ -37,13 +37,13 @@ async function copy(path){
   let html=seoHTML(await readFile(path,'utf8'),path);html=html.replace(/<meta name="theme-color"[^>]*>/,'<meta name="theme-color" content="#164e3b">').replace('</head>','<meta name="application-name" content="HomeHelp"><meta name="apple-mobile-web-app-title" content="HomeHelp"><link rel="apple-touch-icon" href="/assets/homehelp-icon-v2-192.png"></head>');
   if(!html.includes('class="seo-content"')){const segment=path.split('/')[0];const kind=['admin','super-admin','worker'].includes(segment)?'dashboard':segment==='book'?'form':'list';html=html.replace(/<p class="loading">[\s\S]*?<\/p>/,skeleton(kind,'Opening HomeHelp…')+'<p class="startup-retry"><a href="">Reload page</a> · <a href="/support/">Get help</a></p>').replace('<header id="header"></header>','<header id="header"><div class="wrap nav"><a class="brand brand-lockup" href="/"><img src="/assets/logo.svg" width="34" height="34" alt=""><span class="brand-word">HomeHelp</span></a></div></header>');}
   if(!html.includes('href="/assets/style.css"')||!html.includes('src="/src/app.js"'))throw Error('Missing shared UI entry: '+path);
-  const result=html.replace('href="/assets/style.css"','href="/'+releaseDir+'/style.css"').replace('src="/src/app.js"','src="/'+releaseDir+'/app.js"').replace('</head>','<meta name="homehelp-release" content="'+release+'"><link rel="preconnect" href="https://sapwfzxaflwpxliwixxn.supabase.co" crossorigin>'+moduleHints+'</head>');
+  const result=html.replace('href="/assets/style.css"','href="/'+releaseDir+'/style.css"').replace('src="/src/app.js"','src="/'+releaseDir+'/app.js"').replace('</head>','<meta name="homehelp-release" content="'+release+'">'+(path==='expenses/index.html'?'':'<link rel="preconnect" href="https://sapwfzxaflwpxliwixxn.supabase.co" crossorigin>')+moduleHints+'</head>');
   const branded=path==='worker/index.html'?result.replace('name="application-name" content="HomeHelp"','name="application-name" content="HomeHelp Partner"').replace('name="apple-mobile-web-app-title" content="HomeHelp"','name="apple-mobile-web-app-title" content="HomeHelp Partner"'):result;
   const htmlOutput=path==='index.html'?branded.replace('</head>','<link rel="preload" as="image" type="image/avif" href="/assets/professional-1fd821e8.avif" fetchpriority="high"></head>'):branded;
   await writeFile(join(output,path),htmlOutput);bytes+=Buffer.byteLength(htmlOutput);
  }else if(path==='sw.js'){
   const src=await readFile(path,'utf8');
-  const result=src.replace('__HOMEHELP_RELEASE__',release).replace('__HOMEHELP_PRECACHE__',JSON.stringify(['/'+releaseDir+'/style.css','/offline.html']));
+  const result=src.replace('__HOMEHELP_RELEASE__',release).replace('__HOMEHELP_PRECACHE__',JSON.stringify(['/'+releaseDir+'/style.css','/offline.html'])).replace('__HOMEHELP_MODULES__',JSON.stringify(modules.map(name=>'/'+releaseDir+'/'+name)));
   await writeFile(join(output,path),result);bytes+=Buffer.byteLength(result);
  }else{await copyFile(path,join(output,path));bytes+=info.size;}count++;
 }

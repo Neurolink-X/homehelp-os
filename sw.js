@@ -2,6 +2,7 @@
 const RELEASE='__HOMEHELP_RELEASE__';
 const CACHE='homehelp-release-'+RELEASE;
 const ASSETS=JSON.parse('__HOMEHELP_PRECACHE__');
+const MODULES=new Set(JSON.parse('__HOMEHELP_MODULES__'));
 self.addEventListener('install',event=>event.waitUntil((async()=>{
  const cache=await caches.open(CACHE);
  await cache.addAll(ASSETS.map(path=>new Request(path,{cache:'reload'})));
@@ -20,7 +21,7 @@ self.addEventListener('fetch',event=>{
   event.respondWith(fetch(req,{cache:'no-cache'}).catch(async()=>await (await caches.open(CACHE)).match('/offline.html')||Response.error()));
   return;
  }
- if(u.pathname.startsWith('/release/'+RELEASE+'/')&&/\.(js|css)$/.test(u.pathname)&&!u.search){
+ if((MODULES.has(u.pathname)||u.pathname==='/release/'+RELEASE+'/style.css')&&!u.search){
   event.respondWith((async()=>{const cache=await caches.open(CACHE);const cached=await cache.match(req);if(cached)return cached;const response=await fetch(req);if(response.ok)await cache.put(req,response.clone());return response;})());
  }
  // Do not intercept stable legacy scripts/styles, API calls or other release versions.
