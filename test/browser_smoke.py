@@ -72,6 +72,18 @@ class Smoke(unittest.TestCase):
                 elif action=="review_order":
                     state["review_state"]=data["state"]
                     payload={"ok":True}
+                elif action=="eligible_workers":
+                    payload=[{"user_id":"w1","full_name":"QA Professional","phone":"9876543210"}]
+                elif action=="staff_assign":
+                    state["staff_assigned"]=data
+                    payload={"ok":True}
+                elif action=="professional_directory":
+                    payload=[{"id":"w1","full_name":"QA Professional","email":"worker@example.com","phone":"9876543210","city":"QA City","status":"approved"}]
+                elif action=="my_contact":
+                    payload=state.get("contact",{})
+                elif action=="save_contact":
+                    state["contact"]=data
+                    payload={"ok":True}
                 elif action=="customer_directory":
                     payload=[{"id":"c1","email":"qa@example.com","created_at":"2026-12-05T03:00:00Z","email_confirmed_at":"2026-12-05T03:00:00Z","bookings":1}]
                 elif action=="customer_details":
@@ -1366,8 +1378,17 @@ class Smoke(unittest.TestCase):
         page.get_by_role("button",name="Keep waiting").click()
         page.get_by_text("Operations: waiting",exact=False).wait_for()
         self.assertEqual(state["review_state"],"waiting")
-        page.get_by_role("button",name="Accept for allocation").click()
+        page.get_by_role("button",name="Accept order").click()
         page.get_by_text("Operations: accepted",exact=False).wait_for()
+        page.get_by_role("button",name="Assign & confirm worker").click()
+        form=page.locator("[data-staff-action=staff_assign]")
+        form.locator("[name=reason]").fill("Worker confirmed by phone")
+        form.locator("[name=consent]").check()
+        form.get_by_role("button",name="Confirm assignment").click()
+        page.get_by_text("Visit updated successfully.",exact=True).wait_for()
+        self.assertTrue(state["staff_assigned"]["consent_confirmed"])
+        page.locator("[data-tab=professional-directory]").click()
+        page.locator("#ops-view").get_by_text("worker@example.com",exact=False).wait_for()
         page.locator("[data-tab=customer-directory]").click()
         page.get_by_role("button",name="Details & history").click()
         page.get_by_text("Home: Fictional QA address",exact=True).wait_for()
@@ -1380,7 +1401,7 @@ class Smoke(unittest.TestCase):
         form.get_by_role("button",name="Save hub").click()
         page.get_by_text("QA Hub",exact=True).wait_for()
         page.locator("[data-tab=performance]").click()
-        page.get_by_text("QA Professional",exact=True).wait_for()
+        page.locator("#ops-view").get_by_text("QA Professional",exact=True).wait_for()
         page.locator("[name=booking_id]").fill("b1")
         page.locator("[name=amount]").fill("50")
         page.locator("[name=reason]").fill("QA incentive")
