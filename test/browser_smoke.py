@@ -382,6 +382,21 @@ class Smoke(unittest.TestCase):
         self.assertTrue(guest.locator('a[href="tel:+919889305803"]').count()>0)
         self.assertEqual(guest.locator("#assisted-form").count(),0)
 
+    def test_static_public_seo_without_javascript(self):
+        ctx=self.browser.new_context(java_script_enabled=False,viewport={"width":320,"height":844})
+        self.addCleanup(ctx.close)
+        page=ctx.new_page()
+        for route in ("/","/services/","/services/bathroom/","/cities/","/support/","/how-it-works/"):
+            page.goto(self.url+route)
+            self.assertTrue(page.locator("main h1").inner_text().strip())
+            self.assertIn("index, follow",page.locator('meta[name="robots"]').get_attribute("content"))
+            self.assertEqual(page.locator('link[rel="canonical"]').get_attribute("href"),"https://homehelp-os.vercel.app"+route)
+            self.assertEqual(page.locator("main .loading").count(),0)
+            self.assertTrue(page.evaluate("document.documentElement.scrollWidth <= innerWidth + 1"))
+        for route in ("/account/","/worker/","/admin/","/super-admin/","/book/","/cart/"):
+            page.goto(self.url+route)
+            self.assertIn("noindex",page.locator('meta[name="robots"]').get_attribute("content"))
+
     def test_worker_voluntary_offer(self):
         page,state=self.setup_page("professional",320)
         page.goto(self.url+"/worker/")
