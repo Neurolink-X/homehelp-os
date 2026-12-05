@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {safeApiMessage,retryableRead,read,auth,signout,getSession,ApiFailure} from '../src/api.js';
+import {safeApiMessage,retryableRead,read,readPublic,auth,signout,getSession,ApiFailure} from '../src/api.js';
 
 test('error presentation is allowlisted and never leaks infrastructure details',()=>{
  const secret='relation private.secret does not exist; token=abc123';
@@ -50,4 +50,17 @@ test('late refresh cannot resurrect a signed-out account',async t=>{
   assert.equal(getSession(),null);
   assert.equal(storage.has('homehelp-session'),false);
  }finally{if(original===undefined)delete globalThis.sessionStorage;else globalThis.sessionStorage=original;}
+});
+
+test('public reads are deduplicated and never use private account tokens',async t=>{
+ let calls=0;
+ t.mock.method(globalThis,'fetch',async (url,options)=>{
+  calls++;assert.match(url,/\/rest\/v1\/services\?/);assert.equal(options.headers.Authorization,undefined);
+  await new Promise(resolve=>setTimeout(resolve,20));
+  return Response.json([{slug:'hourly-help'}]);
+ });
+ const [a,b]=await Promise.all([readPublic('services','select=slug'),readPublic('services','select=slug')]);
+ assert.deepEqual(a,b);assert.equal(calls,1);
+ await assert.rejects(readPublic('bookings'),/Public read not permitted/);
+ assert.equal(calls,1);
 });
