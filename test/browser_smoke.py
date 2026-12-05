@@ -49,16 +49,23 @@ class Smoke(unittest.TestCase):
         page.on("pageerror",lambda e: errors.append(str(e)))
         self.addCleanup(lambda: self.assertEqual(errors,[]))
         self.session={"access_token":"fixture-token","refresh_token":"fixture-refresh","expires_at":4102444800,"user":{"id":"00000000-0000-0000-0000-000000000001","app_metadata":{"role":role or "customer"}}}
-        state={"bookings":[],"operations":[]}
+        state={"bookings":[],"operations":[],"auth":[],"role":role or "customer"}
         def route(r):
             url=r.request.url
             method=r.request.method
-            headers={"Access-Control-Allow-Origin":"*","Access-Control-Allow-Headers":"*","Access-Control-Allow-Methods":"GET,POST,OPTIONS","Content-Type":"application/json"}
+            headers={"Access-Control-Allow-Origin":"*","Access-Control-Allow-Headers":"*","Access-Control-Allow-Methods":"GET,POST,PUT,OPTIONS","Content-Type":"application/json"}
             if method=="OPTIONS":
                 r.fulfill(status=200,headers=headers,body="")
                 return
             payload=[]
-            if "/auth/v1/token" in url: payload=self.session
+            if "/auth/v1/" in url:
+                state["auth"].append({"url":url,"method":method,"body":r.request.post_data_json if method in ("POST","PUT") and r.request.post_data else None})
+                if "/auth/v1/token" in url or "/auth/v1/verify" in url: payload=dict(self.session,user=dict(self.session["user"],app_metadata={"role":state["role"]}))
+                elif "/auth/v1/user" in url: payload=dict(self.session["user"],app_metadata={"role":state["role"]})
+                else: payload={}
+            elif "/rpc/homehelp_locality_dispatch" in url:
+                action=r.request.post_data_json.get("action")
+                payload={"zones":[],"workers":[],"distances":[]} if action=="config" else [] if action in ("recovery","history") else {"ok":True}
             elif "/rpc/homehelp_enterprise" in url:
                 action=r.request.post_data_json.get("action")
                 if action=="overview": payload={"requested":2,"active":1,"completed":3,"pending_workers":1,"approved_workers":1,"open_tickets":0,"open_incidents":0,"enabled_zones":1}
@@ -95,6 +102,46 @@ class Smoke(unittest.TestCase):
         if role:
             context.add_init_script("sessionStorage.setItem('homehelp-session',"+json.dumps(json.dumps(self.session))+")")
         return page,state
+
+    def test_auth_registration_and_recovery(self):
+        page,state=self.setup_page()
+        page.goto(self.url+"/account/")
+        page.locator("#auth-toggle").click()
+        page.locator("#login input[name=email]").fill("qa@example.test")
+        page.locator("#login input[name=password]").fill("fixture-password")
+        page.locator("#login input[name=confirm_password]").fill("different-password")
+        page.locator("#auth-submit").click()
+        page.get_by_text("make sure both passwords match",exact=False).wait_for()
+        self.assertEqual(state["auth"],[])
+        page.locator("#login input[name=confirm_password]").fill("fixture-password")
+        page.locator("#auth-submit").click()
+        page.get_by_text("If your account needs verification",exact=False).wait_for()
+        signup=state["auth"][-1]
+        self.assertIn("/auth/v1/signup",signup["url"])
+        self.assertEqual(set(signup["body"]),{"email","password"})
+        self.assertIn("homehelp-os.vercel.app",signup["url"])
+        page.locator("#auth-forgot").click()
+        page.get_by_text("If your account exists",exact=False).wait_for()
+        self.assertIn("/auth/v1/recover",state["auth"][-1]["url"])
+        page.goto(self.url+"/account/?auth=reset#token_hash=fixture-token-hash")
+        page.locator("#auth-verify input[name=password]").fill("new-fixture-password")
+        page.locator("#auth-verify input[name=confirm]").fill("new-fixture-password")
+        self.assertNotIn("token_hash",page.url)
+        page.locator("#auth-verify button").click()
+        page.get_by_text("Password updated.",exact=False).wait_for()
+        self.assertTrue(any(x["body"]=={"type":"recovery","token_hash":"fixture-token-hash"} for x in state["auth"]))
+        self.assertTrue(any(x["method"]=="PUT" and x["body"]=={"password":"new-fixture-password"} for x in state["auth"]))
+        self.assertTrue(any("scope=global" in x["url"] for x in state["auth"]))
+
+    def test_staff_registration_and_role_revocation(self):
+        page,_=self.setup_page()
+        page.goto(self.url+"/super-admin/")
+        page.locator("#login").wait_for()
+        self.assertEqual(page.locator("#auth-toggle").count(),0)
+        page2,state=self.setup_page("admin")
+        state["role"]="customer"
+        page2.goto(self.url+"/admin/")
+        page2.get_by_text("Required permission not available.").wait_for()
 
     def test_mobile_service_pages(self):
         page,_=self.setup_page()
