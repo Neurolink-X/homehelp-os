@@ -989,6 +989,48 @@ class Smoke(unittest.TestCase):
         page.locator("#booking").wait_for()
 
 
+    def test_installed_media_visual_contract(self):
+        for width,columns in ((320,2),(390,3),(768,4)):
+            page,state=self.setup_page(width=width)
+            page.add_init_script("Object.defineProperty(navigator,'standalone',{get:()=>true})")
+            page.goto(self.url)
+            hero=page.locator(".home-portrait img")
+            hero.evaluate("(el)=>el.decode()")
+            self.assertEqual(hero.evaluate("(el)=>getComputedStyle(el).objectFit"),"contain")
+            grid=page.locator(".services-grid").first
+            self.assertEqual(grid.evaluate("(el)=>getComputedStyle(el).gridTemplateColumns.split(' ').length"),columns)
+            cards=grid.locator(".app-service-card")
+            self.assertEqual(cards.count(),20)
+            for card in cards.all():
+                img=card.locator(".service-photo img")
+                card.scroll_into_view_if_needed()
+                img.evaluate("(el)=>el.decode()")
+                self.assertTrue(img.evaluate("(el)=>el.clientWidth<=el.naturalWidth && el.naturalWidth>=300"))
+                self.assertEqual(img.evaluate("(el)=>getComputedStyle(el).objectFit"),"contain")
+            page.locator("#locality-pin").fill("999998")
+            page.locator("#locality-check button").click()
+            add=page.locator('[data-quick-add="bathroom"]')
+            add.wait_for()
+            photo=add.locator("..").locator(".service-photo")
+            self.assertGreaterEqual(add.bounding_box()["y"],photo.bounding_box()["y"]+photo.bounding_box()["height"]-1)
+            self.assertGreaterEqual(add.bounding_box()["height"],44)
+            self.assertTrue(page.evaluate("document.documentElement.scrollWidth<=innerWidth+1"))
+            page.goto(self.url+"/services/fridge/")
+            img=page.locator(".detail-media img")
+            img.evaluate("(el)=>el.decode()")
+            self.assertTrue(img.evaluate("(el)=>el.clientWidth<=el.naturalWidth"))
+            self.assertEqual(page.locator(".process-icon svg").count(),3)
+
+    def test_hero_asset_error_fallback(self):
+        page,_=self.setup_page(width=390)
+        page.route("**/assets/professional-1fd821e8.avif",lambda r:r.fulfill(status=404,body="missing test image"))
+        page.goto(self.url)
+        hero=page.locator(".hero-img.hero-source-fallback")
+        hero.wait_for()
+        hero.evaluate("(el)=>el.decode()")
+        self.assertTrue(hero.evaluate("(el)=>el.currentSrc.endsWith('/assets/professional.webp')"))
+        self.assertTrue(hero.evaluate("(el)=>el.clientWidth<=el.naturalWidth+1"))
+
     def test_original_service_images(self):
         page,_=self.setup_page()
         page.goto(self.url)
