@@ -1,18 +1,34 @@
 """Browser E2E with deterministic HTTP fixtures; live database QA is separate."""
 import json
 import os
+import socket
 import unittest
 from http.server import ThreadingHTTPServer, SimpleHTTPRequestHandler
 from threading import Thread
 from concurrent.futures import ThreadPoolExecutor
 from urllib.request import urlopen
 from pathlib import Path
+from functools import partial
 from playwright.sync_api import sync_playwright
+
+class StaticHandler(SimpleHTTPRequestHandler):
+    def do_GET(self):
+        if getattr(self.server, "disconnect_path", None) == self.path:
+            # A service worker has its own network context. Simulate a real
+            # transport failure rather than only setting the page offline.
+            self.close_connection = True
+            try:
+                self.connection.shutdown(socket.SHUT_RDWR)
+            except OSError:
+                pass
+            self.connection.close()
+            return
+        super().do_GET()
 
 class Smoke(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
-        cls.server=ThreadingHTTPServer(("127.0.0.1",0),SimpleHTTPRequestHandler)
+        cls.server=ThreadingHTTPServer(("127.0.0.1",0),partial(StaticHandler,directory="dist"))
         Thread(target=cls.server.serve_forever,daemon=True).start()
         cls.url=f"http://127.0.0.1:{cls.server.server_port}"
         cls.pw=sync_playwright().start()
@@ -25,8 +41,8 @@ class Smoke(unittest.TestCase):
         cls.server.shutdown()
         cls.server.server_close()
 
-    def setup_page(self,role=None,width=390):
-        context=self.browser.new_context(viewport={"width":width,"height":844},service_workers="block")
+    def setup_page(self,role=None,width=390,service_workers="block"):
+        context=self.browser.new_context(viewport={"width":width,"height":844},service_workers=service_workers)
         self.addCleanup(context.close)
         page=context.new_page()
         errors=[]
@@ -231,6 +247,7 @@ class Smoke(unittest.TestCase):
                 page.goto(self.url+route)
                 page.locator("main .wrap").wait_for()
                 self.assertTrue(page.evaluate("document.documentElement.scrollWidth <= innerWidth + 1"),(width,route))
+                self.assertEqual(page.locator("html").evaluate("(el)=>getComputedStyle(el).getPropertyValue('--homehelp-ui-contract').trim()"),"3",(width,route))
                 self.assertEqual(page.locator('footer a[href="/admin/"],footer a[href="/super-admin/"]').count(),0)
         page,_=self.setup_page(width=320)
         page.goto(self.url+"/")
@@ -262,6 +279,95 @@ class Smoke(unittest.TestCase):
             worker.goto(self.url+"/worker/")
             worker.locator("#slot-form").wait_for()
             self.assertTrue(worker.evaluate("document.documentElement.scrollWidth <= innerWidth + 1"),width)
+
+    def test_public_pages_do_not_load_staff_javascript(self):
+        for route in ("/","/services/","/cities/","/how-it-works/","/book/","/account/"):
+            page,_=self.setup_page()
+            loaded=[]
+            page.on("request",lambda request: loaded.append(request.url))
+            page.goto(self.url+route)
+            page.locator("main .wrap").wait_for()
+            self.assertFalse(any(url.endswith(("/enterprise.js","/workspace.js","/customer-panels.js")) for url in loaded),(route,loaded))
+        page,_=self.setup_page("super_admin")
+        loaded=[]
+        page.on("request",lambda request: loaded.append(request.url))
+        page.goto(self.url+"/super-admin/")
+        page.locator("[data-tab=overview]").wait_for()
+        self.assertTrue(any(url.endswith("/enterprise.js") for url in loaded))
+
+    def test_versioned_visual_contract_and_stale_css(self):
+        for width in (320,390,768,1024,1440):
+            page,_=self.setup_page(width=width)
+            legacy=[]
+            def stale(route):
+                legacy.append(route.request.url)
+                route.fulfill(status=200,content_type="text/css",body="body{font-family:serif}")
+            page.route("**/assets/style.css",stale)
+            for route in ("/","/how-it-works/"):
+                page.goto(self.url+route)
+                page.locator(".guide-phone").wait_for()
+                self.assertEqual(page.locator("html").evaluate("(el)=>getComputedStyle(el).getPropertyValue('--homehelp-ui-contract').trim()"),"3")
+                self.assertEqual(page.locator(".booking-guide").evaluate("(el)=>getComputedStyle(el).display"),"grid")
+                self.assertEqual(page.locator(".guide-step").first.evaluate("(el)=>getComputedStyle(el).display"),"flex")
+                self.assertEqual(page.locator(".guide-step strong").first.evaluate("(el)=>getComputedStyle(el).display"),"block")
+                phone=page.locator(".guide-phone").bounding_box()
+                controls=page.locator(".guide-controls").bounding_box()
+                self.assertGreaterEqual(phone["width"],190)
+                self.assertEqual(page.locator(".guide-phone").evaluate("(el)=>getComputedStyle(el).backgroundColor"),"rgb(255, 255, 255)")
+                if width<=600: self.assertLess(phone["y"],controls["y"])
+                else: self.assertGreater(phone["x"],controls["x"])
+                for n in range(4):
+                    page.locator('[data-guide="'+str(n)+'"]').click()
+                    self.assertEqual(page.locator('[data-guide="'+str(n)+'"]').get_attribute("aria-pressed"),"true")
+                    self.assertTrue(page.locator(".guide-phone").evaluate("(el)=>el.scrollWidth<=el.clientWidth+2"))
+                for btn in page.locator("[data-install]").all():
+                    self.assertEqual(btn.evaluate("(el)=>getComputedStyle(el).display"),"flex")
+                    self.assertGreaterEqual(btn.bounding_box()["height"],44)
+                self.assertTrue(page.evaluate("document.documentElement.scrollWidth <= innerWidth + 1"))
+            self.assertEqual(legacy,[])
+
+    def test_approved_responsive_hero(self):
+        for width in (320,390,768,1024,1440):
+            page,_=self.setup_page(width=width)
+            page.goto(self.url)
+            img=page.locator(".home-portrait .hero-img")
+            img.evaluate("(el)=>el.decode()")
+            self.assertTrue(img.evaluate("(el)=>el.currentSrc.endsWith('/assets/professional-1fd821e8.avif')"))
+            self.assertEqual(img.evaluate("(el)=>[el.naturalWidth,el.naturalHeight]"),[640,800])
+            photo=page.locator(".home-portrait").bounding_box()
+            copy=page.locator(".home-welcome").bounding_box()
+            cards=page.locator(".quick-bookings").bounding_box()
+            self.assertGreaterEqual(photo["height"],240,(width,photo))
+            self.assertGreaterEqual(photo["width"],220,(width,photo))
+            if width<=600:
+                self.assertGreater(photo["y"],copy["y"])
+                self.assertGreaterEqual(cards["y"],photo["y"]+photo["height"]-2)
+            else:
+                self.assertGreater(photo["x"],copy["x"])
+            self.assertTrue(page.evaluate("document.documentElement.scrollWidth <= innerWidth + 1"))
+            self.assertEqual(page.locator(".quick-book").count(),2)
+            self.assertIn("More time for",page.locator(".home-welcome h1").inner_text())
+            self.assertNotIn("forwhat",page.locator(".home-welcome h1").inner_text())
+
+    def test_real_service_worker_retires_legacy_cache(self):
+        page,_=self.setup_page(service_workers="allow")
+        page.goto(self.url+"/assets/logo.svg")
+        page.evaluate("""async()=>{const c=await caches.open('homehelp-static-v8');await c.put('/assets/style.css',new Response('body{font-family:serif}',{headers:{'Content-Type':'text/css'}}));}""")
+        page.goto(self.url)
+        page.wait_for_function("navigator.serviceWorker.controller !== null")
+        page.wait_for_function("async()=>!(await caches.keys()).includes('homehelp-static-v8')")
+        self.assertEqual(page.locator("html").evaluate("(el)=>getComputedStyle(el).getPropertyValue('--homehelp-ui-contract').trim()"),"3")
+        self.assertTrue(page.evaluate("async()=> (await caches.keys()).some(k=>k.startsWith('homehelp-release-'))"))
+        self.server.disconnect_path = "/book/?qa_transport_failure=1"
+        try:
+            page.goto(self.url+self.server.disconnect_path,wait_until="domcontentloaded")
+            page.get_by_role("heading",name="You are offline").wait_for(timeout=10000)
+            self.assertEqual(page.locator("#booking").count(),0)
+        finally:
+            self.server.disconnect_path = None
+        page.goto(self.url+"/book/")
+        page.locator("#booking").wait_for()
+
 
     def test_original_service_images(self):
         page,_=self.setup_page()

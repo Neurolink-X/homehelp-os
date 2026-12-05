@@ -1,9 +1,16 @@
 import {mkdir,copyFile,readdir,rm,stat,readFile,writeFile} from 'node:fs/promises';
 import {join,extname} from 'node:path';
+import {createHash} from 'node:crypto';
 const dirs=['account','admin','assets','book','cancellation','cart','cities','faq','how-it-works','locality','privacy','professionals','services','src','super-admin','support','terms','worker'];
 const root=['index.html','manifest.webmanifest','sw.js'];
-const allowed=new Set(['.html','.css','.js','.svg','.webp','.png','.jpg','.jpeg','.webmanifest','.ico']);
+const allowed=new Set(['.html','.css','.js','.svg','.webp','.avif','.png','.jpg','.jpeg','.webmanifest','.ico']);
 const output='dist';
+const modules=(await readdir('src')).filter(n=>n.endsWith('.js')).sort();
+const uiFiles=['assets/style.css',...modules.map(n=>'src/'+n)];
+const hash=createHash('sha256');
+for(const path of [...uiFiles,'sw.js','scripts/build.mjs']){hash.update(path+'\0');hash.update(await readFile(path));hash.update('\0');}
+const release=hash.digest('hex').slice(0,24),releaseDir='release/'+release;
+
 await rm(output,{recursive:true,force:true});
 await mkdir(output,{recursive:true});
 let count=0,bytes=0;
@@ -11,7 +18,21 @@ async function copy(path){
  const info=await stat(path);
  if(info.isDirectory()){await mkdir(join(output,path),{recursive:true});for(const name of await readdir(path,{withFileTypes:true})){if(name.isSymbolicLink()||name.name.startsWith('.'))throw Error('Unexpected entry in public tree: '+name.name);await copy(join(path,name.name));}return;}
  if(!info.isFile()||!allowed.has(extname(path)))throw Error('Unexpected public file: '+path);
- if(extname(path)==='.html'){const html=await readFile(path,'utf8');const result=html.replace('<link rel="stylesheet" href="/assets/style.css">','<link rel="preconnect" href="https://sapwfzxaflwpxliwixxn.supabase.co" crossorigin><link rel="stylesheet" href="/assets/style.css">');await writeFile(join(output,path),result);bytes+=Buffer.byteLength(result);}else{await copyFile(path,join(output,path));bytes+=info.size;}count++;
+ if(extname(path)==='.html'){
+  const html=await readFile(path,'utf8');
+  if(!html.includes('href="/assets/style.css"')||!html.includes('src="/src/app.js"'))throw Error('Missing shared UI entry: '+path);
+  const result=html.replace('href="/assets/style.css"','href="/'+releaseDir+'/style.css"').replace('src="/src/app.js"','src="/'+releaseDir+'/app.js"').replace('</head>','<meta name="homehelp-release" content="'+release+'"><link rel="preconnect" href="https://sapwfzxaflwpxliwixxn.supabase.co" crossorigin></head>');
+  const htmlOutput=path==='index.html'?result.replace('</head>','<link rel="preload" as="image" type="image/avif" href="/assets/professional-1fd821e8.avif" fetchpriority="high"></head>'):result;
+  await writeFile(join(output,path),htmlOutput);bytes+=Buffer.byteLength(htmlOutput);
+ }else if(path==='sw.js'){
+  const src=await readFile(path,'utf8');
+  const result=src.replace('__HOMEHELP_RELEASE__',release).replace('__HOMEHELP_PRECACHE__',JSON.stringify(['/'+releaseDir+'/style.css','/offline.html']));
+  await writeFile(join(output,path),result);bytes+=Buffer.byteLength(result);
+ }else{await copyFile(path,join(output,path));bytes+=info.size;}count++;
 }
 for(const path of [...root,...dirs])await copy(path);
+await mkdir(join(output,releaseDir),{recursive:true});
+for(const path of uiFiles){await copyFile(path,join(output,releaseDir,path.split('/').pop()));bytes+=(await stat(path)).size;count++;}
+const offline='<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>HomeHelp offline</title><link rel="stylesheet" href="/'+releaseDir+'/style.css"></head><body><main class="wrap"><section class="intro"><h1>You are offline</h1><p>Reconnect to check availability, prices and bookings.</p><a class="btn" href="/">Try again</a></section></main></body></html>';
+await writeFile(join(output,'offline.html'),offline);bytes+=Buffer.byteLength(offline);count++;
 console.log('Public build: '+count+' files, '+bytes+' bytes. Internal migrations and tests excluded.');

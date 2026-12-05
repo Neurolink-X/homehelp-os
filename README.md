@@ -71,3 +71,14 @@ Migration filenames match the actual Supabase-applied versions, including enterp
 
 ### Live read-only release verification
 Run the `Production read-only smoke and lab performance` workflow manually after release. It also runs when its test files change in a PR. Fresh Chromium contexts at 390px and 1440px exercise the actual deployed public homepage, services, city coverage, booking and how-it-works routes without API mocks or data writes. It checks layout overflow, browser exceptions, failing public backend HTTP responses, hidden public staff links and the booking walkthrough. Logs report navigation timing, observed FCP/LCP, layout-shift sum and same-origin transferred bytes. These are short unthrottled lab observations, not Lighthouse scores, INP or field Core Web Vitals. No paid service or separate deployment is required.
+
+### Versioned UI delivery
+Production HTML uses a single SHA-256 fingerprinted CSS/ES module directory for every route, not legacy unversioned CSS/JS URLs. The PWA no longer intercepts legacy styles/scripts and removes old homehelp-static caches; immutable versioned assets can be cached safely. Browser tests run against dist and assert computed styles, mobile phone order, guide steps, install controls and stale stylesheet avoidance, in addition to route and role coverage. Offline navigation shows an explicit reconnect screen rather than old HTML with mixed assets.
+
+### JavaScript loading budget
+Public pages no longer eagerly load enterprise/workforce modules. Authenticated dashboards load their own code on demand; announcements and referrals are separated into a small customer module. Service worker install precaches only the offline page and stylesheet, not unused JavaScript; versioned scripts cache when requested. Native ES modules, CSS layouts/animation and HTML controls are retained without adding a framework. Browser tests assert that public routes never request the staff or private customer modules.
+
+### Approved photographic hero
+The approved generated professional portrait is stored locally as a 640×800 AVIF (13,537 bytes), with the previous bundled WebP as a compatibility fallback. Responsive CSS displays a large portrait in both desktop and narrow mobile/PWA layouts; the homepage preloads only the selected modern photo. Booking actions and locality checks remain unchanged. Added browser checks for actual portrait decoding/dimensions and active service-worker cleanup/offline behavior.
+
+After merge and deployment, manually dispatch the production smoke workflow with `require_versioned_ui=true` (default) to verify the live domain actually serves the versioned stylesheet/module graph, approved portrait, styled phone walkthrough, and no eagerly loaded private dashboard modules. Pull-request checks against an already-live older deployment do not prove the new release is live.

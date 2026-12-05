@@ -1,10 +1,12 @@
 """Read-only production browser smoke and lab measurements. No login, orders or writes."""
 import json
+import os
 import statistics
 from playwright.sync_api import sync_playwright
 
 BASE = "https://homehelp-os.vercel.app"
 BACKEND = "https://sapwfzxaflwpxliwixxn.supabase.co"
+REQUIRE_VERSIONED_UI = os.environ.get("HOMEHELP_REQUIRE_VERSIONED_UI") == "true"
 routes = ["/", "/services/", "/cities/", "/how-it-works/", "/book/"]
 observer = """() => {
   window.qaPerf = {lcp: null, cls: 0};
@@ -40,8 +42,22 @@ with sync_playwright() as pw:
             response = page.goto(BASE+route, wait_until="domcontentloaded", timeout=30000)
             assert response and response.status == 200, route
             page.locator("main .wrap").wait_for()
+            marker = page.locator('meta[name="homehelp-release"]')
+            release = marker.get_attribute("content") if marker.count() else None
+            if REQUIRE_VERSIONED_UI:
+                assert release, "Expected versioned UI release is not live"
+            if release:
+                assert page.locator("html").evaluate("(el)=>getComputedStyle(el).getPropertyValue('--homehelp-ui-contract').trim()") == "3", (route, "stale CSS")
+                assert page.locator('link[rel="stylesheet"]').get_attribute("href") == "/release/"+release+"/style.css"
+                assert page.locator('script[type="module"]').get_attribute("src") == "/release/"+release+"/app.js"
             if route == "/":
                 page.locator(".hero-img").evaluate("(el)=>el.decode()")
+                if release:
+                    hero = page.locator(".home-portrait .hero-img")
+                    assert hero.evaluate("(el)=>el.currentSrc.endsWith('/assets/professional-1fd821e8.avif')")
+                    assert hero.evaluate("(el)=>[el.naturalWidth,el.naturalHeight]") == [640,800]
+                    assert hero.bounding_box()["height"] >= 240
+                    assert hero.bounding_box()["width"] >= 220
                 page.locator(".services-grid .service").first.wait_for()
             elif route == "/book/":
                 page.locator("#booking").wait_for()
@@ -54,7 +70,14 @@ with sync_playwright() as pw:
             assert page.locator('footer a[href="/admin/"],footer a[href="/super-admin/"]').count()==0
             stats = page.evaluate(measure)
             results.append({"width":width,"route":route,**stats})
+            if release:
+                scripts = page.evaluate("performance.getEntriesByType('resource').map(x=>x.name)")
+                assert not any(x.endswith(("/enterprise.js","/workspace.js","/customer-panels.js")) for x in scripts), (route,"unused dashboard scripts")
             if route in ("/","/how-it-works/"):
+                if release:
+                    assert page.locator(".booking-guide").evaluate("(el)=>getComputedStyle(el).display") == "grid"
+                    assert page.locator(".guide-step").first.evaluate("(el)=>getComputedStyle(el).display") == "flex"
+                    assert page.locator(".guide-phone").evaluate("(el)=>getComputedStyle(el).backgroundColor") == "rgb(255, 255, 255)"
                 page.locator('[data-guide="2"]').click()
                 assert "Send request" in page.locator("[data-guide-screen]").inner_text()
             ctx.close()

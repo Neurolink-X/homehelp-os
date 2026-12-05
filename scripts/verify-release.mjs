@@ -6,3 +6,17 @@ const files=await walk('dist');let bytes=0;for(const path of files){bytes+=(awai
 for(const service of catalog){const path='dist/assets/services/'+service.slug+'.webp';const image=await readFile(path);if(image.length<1000||image.subarray(0,4).toString()!=='RIFF'||image.subarray(8,12).toString()!=='WEBP')throw Error('Invalid service image: '+path);await stat('dist/services/'+service.slug+'/index.html');}
 if(bytes>1500000)throw Error('Public source exceeds 1.5 MB release budget: '+bytes);
 console.log('Verified '+catalog.length+' service routes and local WebP assets; '+files.length+' public files, '+bytes+' bytes.');
+
+const htmlFiles=files.filter(p=>p.endsWith('/index.html'));
+const releases=new Set();
+for(const path of htmlFiles){const html=await readFile(path,'utf8');const m=html.match(/name="homehelp-release" content="([a-f0-9]{24})"/);if(!m)throw Error('No release marker: '+path);const dir='release/'+m[1];releases.add(dir);if(!html.includes('href="/'+dir+'/style.css"')||!html.includes('src="/'+dir+'/app.js"')||html.includes('href="/assets/style.css"')||html.includes('src="/src/app.js"'))throw Error('Mixed UI asset versions: '+path);}
+if(releases.size!==1)throw Error('Inconsistent HTML release versions');
+const release=[...releases][0],css=await readFile('dist/'+release+'/style.css','utf8');
+if(!css.includes('--homehelp-ui-contract:3')||!css.includes('.booking-guide{'))throw Error('Missing visual styling contract');
+const sw=await readFile('dist/sw.js','utf8');if(!sw.includes(release.split('/')[1])||sw.includes('__HOMEHELP_'))throw Error('Service worker release mismatch');
+for(const module of (await readdir('src')).filter(p=>p.endsWith('.js'))){const source=await readFile('src/'+module);const compiled=await readFile('dist/'+release+'/'+module);if(!source.equals(compiled))throw Error('Module version mismatch: '+module);}
+console.log('All '+htmlFiles.length+' HTML routes and module graph use '+release);
+
+const portrait=await readFile('dist/assets/professional-1fd821e8.avif');
+if(portrait.length!==13537||portrait.subarray(4,12).toString()!=='ftypavif')throw Error('Approved hero portrait missing or invalid');
+console.log('Approved original AVIF hero: '+portrait.length+' bytes.');
