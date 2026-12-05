@@ -91,7 +91,7 @@ begin
   select * into b from public.bookings where id=target for update;
   if not found or b.status<>'requested' then raise exception 'Only an unassigned request can be reviewed';end if;
   insert into homehelp_private.order_reviews values(target,state,reason,uid,now()) on conflict(booking_id) do update set state=excluded.state,reason=excluded.reason,actor=excluded.actor,updated_at=now();
-  if state in ('waiting','declined') then update homehelp_private.booking_offers set state='withdrawn',responded_at=now() where booking_id=target and state='pending';end if;
+  if state in ('waiting','declined') then update homehelp_private.booking_offers o set state='withdrawn',responded_at=now() where o.booking_id=target and o.state='pending';end if;
   if state='declined' then update public.bookings set status='cancelled' where id=target;end if;
   if state='accepted' then delete from homehelp_private.dispatch_scan where booking_id=target;end if;
   insert into public.booking_events(booking_id,event,actor) values(target,'ops_'||state,uid);

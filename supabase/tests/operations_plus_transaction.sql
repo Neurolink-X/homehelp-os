@@ -1,0 +1,34 @@
+-- Run on a disposable database after all PR19 migrations.
+begin;
+do $$declare a uuid:=gen_random_uuid();c uuid:=gen_random_uuid();w uuid:=gen_random_uuid();z uuid;b uuid;h uuid;st timestamptz:=now()+interval '2 hours';denied boolean:=false;v jsonb;begin
+insert into auth.users(id,aud,role,email,email_confirmed_at,raw_app_meta_data) select x,'authenticated','authenticated',x||'@homehelp.test',now(),case when x=a then '{"role":"super_admin"}'::jsonb else '{}'::jsonb end from unnest(array[a,c,w])x;
+insert into public.zones(city,pincode,enabled) values('Ops QA','999990',true) returning id into z;
+insert into public.worker_applications(user_id,full_name,phone,city,skills,status,kyc_verified,training_verified,training_passed_at,verified_skills) values(w,'QA Worker','9999999999','Ops QA','Help','approved',true,true,now(),array['hourly-help']);
+insert into public.professional_slots(worker_id,zone_id,available_from,available_until) values(w,z,st-interval '10 minutes',st+interval '3 hours');
+perform set_config('request.jwt.claims',jsonb_build_object('sub',a,'role','authenticated')::text,true);execute 'set local role authenticated';
+perform public.homehelp_set_tariff(z,'hourly-help',60,10000,true);
+perform public.homehelp_workspace('set_pay_rule',jsonb_build_object('zone_id',z,'service_slug','hourly-help','share_bps',7000,'enabled',true));
+perform public.homehelp_operations_plus('save_hub',jsonb_build_object('name','QA Hub','zone_id',z,'capacity',1,'active',true));
+execute 'reset role';
+select id into h from homehelp_private.hubs where zone_id=z;
+perform set_config('request.jwt.claims',jsonb_build_object('sub',a,'role','authenticated')::text,true);execute 'set local role authenticated';
+perform public.homehelp_operations_plus('assign_hub',jsonb_build_object('worker_id',w,'hub_id',h));
+perform set_config('request.jwt.claims',jsonb_build_object('sub',c,'role','authenticated')::text,true);
+insert into public.bookings(service_slug,zone_id,mode,starts_at,minutes,address,request_key,expected_price_paise) values('hourly-help',z,'scheduled',st,60,'Fictional QA address',gen_random_uuid(),10000) returning id into b;
+begin perform public.homehelp_operations_plus('review_order',jsonb_build_object('id',b,'state','accepted'));exception when others then denied:=true;end;if not denied then raise exception 'Customer accessed staff review';end if;
+perform set_config('request.jwt.claims',jsonb_build_object('sub',a,'role','authenticated')::text,true);
+perform public.homehelp_operations_plus('review_order',jsonb_build_object('id',b,'state','waiting','reason','Check staffing'));
+execute 'reset role';perform homehelp_private.dispatch();
+if exists(select 1 from homehelp_private.booking_offers where booking_id=b and state='pending') then raise exception 'Held booking dispatched';end if;
+perform set_config('request.jwt.claims',jsonb_build_object('sub',c,'role','authenticated')::text,true);execute 'set local role authenticated';
+if public.homehelp_booking_sync('customer')->0->>'status'<>'ops_waiting' then raise exception 'Customer hold status mismatch';end if;
+perform set_config('request.jwt.claims',jsonb_build_object('sub',a,'role','authenticated')::text,true);
+perform public.homehelp_operations_plus('review_order',jsonb_build_object('id',b,'state','accepted'));
+execute 'reset role';perform homehelp_private.dispatch();
+if not exists(select 1 from homehelp_private.booking_offers where booking_id=b and state='pending') then raise exception 'Accepted order did not enter allocation';end if;
+perform set_config('request.jwt.claims',jsonb_build_object('sub',a,'role','authenticated')::text,true);execute 'set local role authenticated';
+perform public.homehelp_operations_plus('review_order',jsonb_build_object('id',b,'state','declined','reason','Unavailable staffing'));
+execute 'reset role';
+if not exists(select 1 from public.bookings where id=b and status='cancelled') or exists(select 1 from homehelp_private.booking_offers where booking_id=b and state='pending') then raise exception 'Declined order not cancelled';end if;
+end;$$;
+rollback;
