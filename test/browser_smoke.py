@@ -1,6 +1,7 @@
 """Browser E2E with deterministic HTTP fixtures; live database QA is separate."""
 import json
 import os
+import socket
 import unittest
 from http.server import ThreadingHTTPServer, SimpleHTTPRequestHandler
 from threading import Thread
@@ -10,10 +11,24 @@ from pathlib import Path
 from functools import partial
 from playwright.sync_api import sync_playwright
 
+class StaticHandler(SimpleHTTPRequestHandler):
+    def do_GET(self):
+        if getattr(self.server, "disconnect_path", None) == self.path:
+            # A service worker has its own network context. Simulate a real
+            # transport failure rather than only setting the page offline.
+            self.close_connection = True
+            try:
+                self.connection.shutdown(socket.SHUT_RDWR)
+            except OSError:
+                pass
+            self.connection.close()
+            return
+        super().do_GET()
+
 class Smoke(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
-        cls.server=ThreadingHTTPServer(("127.0.0.1",0),partial(SimpleHTTPRequestHandler,directory="dist"))
+        cls.server=ThreadingHTTPServer(("127.0.0.1",0),partial(StaticHandler,directory="dist"))
         Thread(target=cls.server.serve_forever,daemon=True).start()
         cls.url=f"http://127.0.0.1:{cls.server.server_port}"
         cls.pw=sync_playwright().start()
@@ -343,13 +358,16 @@ class Smoke(unittest.TestCase):
         page.wait_for_function("async()=>!(await caches.keys()).includes('homehelp-static-v8')")
         self.assertEqual(page.locator("html").evaluate("(el)=>getComputedStyle(el).getPropertyValue('--homehelp-ui-contract').trim()"),"3")
         self.assertTrue(page.evaluate("async()=> (await caches.keys()).some(k=>k.startsWith('homehelp-release-'))"))
-        page.context.set_offline(True)
+        self.server.disconnect_path = "/book/?qa_transport_failure=1"
         try:
-            page.goto(self.url+"/book/",wait_until="domcontentloaded")
-            page.get_by_role("heading",name="You are offline").wait_for()
+            page.goto(self.url+self.server.disconnect_path,wait_until="domcontentloaded")
+            page.get_by_role("heading",name="You are offline").wait_for(timeout=10000)
             self.assertEqual(page.locator("#booking").count(),0)
         finally:
-            page.context.set_offline(False)
+            self.server.disconnect_path = None
+        page.goto(self.url+"/book/")
+        page.locator("#booking").wait_for()
+
 
     def test_original_service_images(self):
         page,_=self.setup_page()
