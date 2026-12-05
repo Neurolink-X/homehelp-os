@@ -89,3 +89,26 @@ html{scrollbar-gutter:stable}body{overflow-wrap:anywhere}.wrap{width:min(1440px,
 @media(max-width:350px){.locality-picker form{grid-template-columns:minmax(0,1fr)}.locality-picker form .btn{width:100%}.detail-actions .btn{flex:1 1 100%}.service h3{font-size:13px}.service-price{font-size:12px}}
 
 .detail-hero .detail-media img{width:auto;max-width:min(100%,308px);height:auto;aspect-ratio:auto}.service img.photo-fallback,.detail-media img.photo-fallback{object-fit:contain;padding:24px;aspect-ratio:308/245;background:#f1f6f2}
+
+/* Fast native type system, calm pricing messages and consistent touch targets. */
+:root{--hh-text:#182d23;--hh-secondary:#405b4a;--hh-heading:#153c2b;--hh-size-body:16px;--hh-size-note:14px;--hh-size-label:14px}
+body{font-family:system-ui,-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;font-size:var(--hh-size-body);line-height:1.55;-webkit-text-size-adjust:100%;text-rendering:optimizeLegibility}
+main h1,main h2,main h3{font-weight:750;letter-spacing:-.025em;line-height:1.22;color:var(--hh-heading)}main .dark-steps h2,main .dark-steps h3{color:inherit}
+main .intro h1{font-size:clamp(29px,4.6vw,46px);line-height:1.14;letter-spacing:-.035em}
+main .section h2{font-size:clamp(22px,3.1vw,32px)}
+main .service h3{font-size:15px;line-height:1.35;font-weight:700}
+main .btn,main .chip{font-weight:650;line-height:1.35;letter-spacing:0;min-height:44px;white-space:normal;text-align:center}
+main input:not([type=checkbox]):not([type=radio]),main select,main textarea{font-size:16px;line-height:1.45}
+main .panel label,.locality-picker>label{font-size:var(--hh-size-label);font-weight:650;color:var(--hh-text)}
+.locality-result{padding:12px;border:1px solid #e1e9e2;border-radius:12px;background:#f6f9f6;gap:6px}
+.locality-result[data-state=unavailable],.locality-result[data-state=price],.locality-result[data-state=error]{background:#f8faf8;border-color:#dbe5dc}
+.locality-result #locality-title{font-size:15px;line-height:1.35;color:#234a35;font-weight:700}
+.locality-result #locality-feedback{font-size:14px!important;line-height:1.6;color:#405b4a}
+.locality-result .locality-reassurance{font-size:13px!important;line-height:1.6;color:#405b4a;margin:3px 0 0}
+.locality-reassurance a{display:inline-block;text-decoration:underline;text-underline-offset:2px;font-weight:650}
+.locality-result #locality-assist{margin:6px 0 0;min-height:48px}
+.inquiry-summary{max-width:800px;margin:0 auto 16px;display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:start;gap:12px;padding:18px;background:#f2f7f3;border:1px solid #dce8df;border-radius:16px}
+.inquiry-summary h2{font-size:20px;margin:5px 0}.inquiry-summary p{font-size:14px;color:var(--hh-secondary);margin:0;overflow-wrap:anywhere}.inquiry-summary .inquiry-next{grid-column:1/-1;border-top:1px solid #dce8df;padding-top:12px}.inquiry-auth-note{max-width:800px;margin:14px auto;font-size:15px;line-height:1.6;color:var(--hh-secondary)}
+.inquiry-received>span{display:grid;place-items:center;background:#e2f1e6;color:#087b55;border-radius:50%;width:48px;height:48px;font-size:26px;font-weight:700}.inquiry-received h2{margin:12px 0 8px}
+.checkout-actions #checkout-reason{font-size:15px;line-height:1.6;color:#254c3a}
+@media(max-width:600px){main .intro{padding:20px 0 14px}main .intro h1{font-size:clamp(27px,7.5vw,34px)}main .intro p{font-size:16px;line-height:1.6}.inquiry-summary{padding:14px;gap:9px}.inquiry-summary .chip{font-size:12px;padding:8px 10px}.inquiry-summary h2{font-size:18px}main .service h3{font-size:14px}}
