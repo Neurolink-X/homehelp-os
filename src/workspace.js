@@ -1,4 +1,5 @@
 import {read,workspace,getSession,workerOffer} from './api.js';
+import {skeleton} from './loading.js';
 import {catalog} from './catalog.js';
 const esc=v=>String(v??'').replace(/[&<>"']/g,x=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[x]));
 const money=p=>new Intl.NumberFormat('en-IN',{style:'currency',currency:'INR'}).format(p/100);
@@ -21,7 +22,7 @@ export function bindWorkspace(el,refresh){el.addEventListener('click',async e=>{
 
 export function offerPanel(el,onAccepted){
  let busy=false,timer,lastOfferIds='';
- el.innerHTML='<div class="section-head"><h2>New visit offers</h2><button class="chip" type="button" data-offer-refresh>Refresh</button></div><p class="fine">Review area, service, duration and earnings before accepting. Declining is voluntary. Full address becomes available after acceptance.</p><div data-offer-list aria-live="polite">Checking offers…</div><p data-offer-status role="status"></p>';
+ el.innerHTML='<div class="section-head"><h2>New visit offers</h2><button class="chip" type="button" data-offer-refresh>Refresh</button></div><p class="fine">Review area, service, duration and earnings before accepting. Declining is voluntary. Full address becomes available after acceptance.</p><div data-offer-list aria-live="polite">'+skeleton('list','Checking offers…')+'</div><p data-offer-status role="status"></p>';
  const list=el.querySelector('[data-offer-list]'),status=el.querySelector('[data-offer-status]');
  async function refresh(){if(!el.isConnected){clearInterval(timer);return;}if(busy||document.hidden)return;busy=true;try{const rows=await workerOffer('list');if(!el.isConnected)return;const ids=rows.map(r=>r.id).join(',');if(ids&&ids!==lastOfferIds)status.textContent='New visit offer — review the details before accepting.';lastOfferIds=ids;list.innerHTML=rows.length?rows.map(r=>'<article class="record"><b>'+esc(catalog.find(s=>s.slug===r.service_slug)?.name||r.service_slug)+'</b><p>'+esc(r.city+' · '+r.pincode)+' · '+esc(r.minutes)+' min</p><p>Visit: '+esc(new Date(r.starts_at).toLocaleString('en-IN',{timeZone:'Asia/Kolkata'}))+' IST</p><p>Tasks: '+esc((r.task_slugs||[]).join(', ')||'Standard service')+'</p><p>Estimated earnings: <strong>'+money(r.earning_paise)+'</strong></p><p class="fine">Respond before '+esc(new Date(r.expires_at).toLocaleTimeString('en-IN',{timeZone:'Asia/Kolkata'}))+' IST</p><div class="actions"><button class="btn" data-offer-action="accept" data-id="'+esc(r.id)+'">Accept visit</button><button class="chip" data-offer-action="decline" data-id="'+esc(r.id)+'">Decline</button></div></article>').join(''):'<p>No new offers. Keep your availability up to date.</p>';}catch(err){list.textContent='Unable to check offers. Use Refresh to retry.';status.textContent=err.message;}finally{busy=false;}}
  el.querySelector('[data-offer-refresh]').onclick=refresh;
