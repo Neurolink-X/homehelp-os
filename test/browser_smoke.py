@@ -139,6 +139,20 @@ class Smoke(unittest.TestCase):
                 if method=="POST":
                     state["support"].append(dict(r.request.post_data_json,id="ticket1",status="open",created_at="2026-12-05T03:00:00Z"))
                 payload=state["support"]
+            elif "/rpc/homehelp_workforce" in url:
+                req=r.request.post_data_json
+                action=req.get("action")
+                data=req.get("payload",{})
+                reports=state.setdefault("safety_reports",[])
+                if action=="report_safety":
+                    if not any(x["id"]==data["request_id"] for x in reports):
+                        reports.append({"id":data["request_id"],"title":"Professional safety: "+data["kind"],"status":"open","created_at":"2026-12-05T03:00:00Z"})
+                    payload={"id":data["request_id"]}
+                elif action=="my_incidents": payload=reports
+                elif action=="directory": payload=[{"id":"w1","user_id":"00000000-0000-0000-0000-000000000002","full_name":"QA Professional","city":"QA City","status":"approved","kyc_verified":True,"training_verified":True}]
+                elif action=="plan_shift":
+                    state["planned_shift"]=data
+                    payload={"ok":True}
             elif "/rpc/homehelp_recruitment" in url:
                 action=r.request.post_data_json.get("action")
                 invitations=state.setdefault("invitations",[])
@@ -1310,6 +1324,37 @@ class Smoke(unittest.TestCase):
         page.get_by_role("button",name="Revoke invitation").click()
         page.get_by_text("Invitation revoked.",exact=True).wait_for()
         self.assertEqual(state["invitations"][0]["status"],"revoked")
+
+    def test_partner_landing_languages_and_safety(self):
+        page,_=self.setup_page(width=320)
+        page.goto(self.url+"/professionals/")
+        page.locator("[data-language=hi]").click()
+        self.assertEqual(page.locator(".partner-recruit-hero").get_attribute("lang"),"hi")
+        self.assertEqual(page.locator(".partner-faq details").count(),7)
+        self.assertTrue(page.evaluate("document.documentElement.scrollWidth<=innerWidth+1"))
+        page.locator("[data-language=en]").click()
+        page.get_by_text("Do I need paid training?",exact=True).click()
+        self.assertTrue(page.locator(".partner-faq details[open]").is_visible())
+        worker,state=self.setup_page("professional",390)
+        worker.goto(self.url+"/worker/")
+        worker.locator("[data-safety-form]").wait_for()
+        self.assertEqual(worker.locator("#partner-safety a[href='tel:112']").count(),1)
+        worker.locator("[data-safety-form] [name=kind]").select_option("harassment")
+        worker.locator("[data-safety-form] textarea").fill("QA fictional safety incident")
+        worker.get_by_role("button",name="Send safety report").click()
+        worker.get_by_text("Report recorded.",exact=False).wait_for()
+        self.assertEqual(len(state["safety_reports"]),1)
+        worker.get_by_text("Professional safety: harassment",exact=True).wait_for()
+        self.assertEqual(worker.locator("[data-shift-hours]").count(),5)
+
+    def test_workforce_directory(self):
+        page,_=self.setup_page("admin",390)
+        page.goto(self.url+"/admin/")
+        page.locator("[data-tab=workforce]").click()
+        page.get_by_role("button",name="Plan shift").wait_for()
+        page.get_by_role("button",name="Plan shift").click()
+        page.get_by_role("button",name="Save planned shift").wait_for()
+        self.assertTrue(page.evaluate("document.documentElement.scrollWidth<=innerWidth+1"))
 
     def test_worker_voluntary_offer(self):
         page,state=self.setup_page("professional",320)
