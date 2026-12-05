@@ -541,11 +541,21 @@ class Smoke(unittest.TestCase):
         self.assertTrue(page.locator("#submit").is_enabled())
         self.assertEqual(len(state["bookings"]),0)
 
+    def test_fictional_examples_not_verified_reviews(self):
+        page,state=self.setup_page(width=320)
+        page.goto(self.url)
+        page.locator(".sample-review").first.wait_for()
+        self.assertEqual(page.locator(".sample-review").count(),3)
+        self.assertEqual(page.locator(".sample-review small").filter(has_text="not a customer review").count(),3)
+        self.assertEqual(page.locator("#testimonials .review-stars").count(),0)
+        self.assertEqual(page.locator("#testimonials .testimonial-card").count(),0)
+
     def test_verified_review_display_and_support_footer(self):
         page,state=self.setup_page(width=320)
         state["testimonials"]=[{"rating":5,"comment":"Synthetic browser test review only","created_at":"2026-12-05T00:00:00Z"}]
         page.goto(self.url)
         page.locator("#testimonials .testimonial-card").get_by_text("Synthetic browser test review only").wait_for()
+        self.assertEqual(page.locator(".sample-review").count(),0)
         self.assertEqual(page.locator(".footer-contact a[href^='tel:']").count(),1)
         self.assertEqual(page.locator(".footer-contact a[href^='mailto:']").count(),1)
         self.assertTrue(page.evaluate("document.documentElement.scrollWidth <= innerWidth + 1"))
