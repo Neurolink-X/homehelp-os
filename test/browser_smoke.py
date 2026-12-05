@@ -554,6 +554,10 @@ class Smoke(unittest.TestCase):
                 page.locator("main .wrap").wait_for()
                 if route=="/book/":
                     page.locator("#booking").wait_for()
+                    if height<=520:
+                        self.assertEqual(page.locator(".checkout-actions").evaluate("(el)=>getComputedStyle(el).position"),"static")
+                if height<=520:
+                    self.assertNotEqual(page.locator("#header").evaluate("(el)=>getComputedStyle(el).position"),"sticky")
                 self.assertTrue(page.evaluate("document.documentElement.scrollWidth<=innerWidth+1"),(width,height,route))
                 nav=page.locator(".app-bottom-nav").bounding_box()
                 self.assertGreaterEqual(nav["y"],0,(width,height,route))
