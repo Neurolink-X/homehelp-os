@@ -1046,7 +1046,11 @@ class Smoke(unittest.TestCase):
         page.goto(self.url+"/services/hourly-help/")
         page.locator("#location-edit").wait_for()
         self.assertFalse(page.locator("#locality-pin").is_visible())
-        for city,pin in (("Kanpur","208027"),("Mumbai","400001"),("Bengaluru","560001"),("Kolkata","700001"),("Noida","201301"),("Pune","411001")):
+        cities=json.loads(Path("src/launch-pricing.js").read_text().split("export const launchCities=",1)[1].split(";",1)[0])
+        self.assertEqual(len(cities),32)
+        cities.sort(key=lambda item:item[0]=="Pune")
+        for city,tier,pins in cities:
+            pin="208027" if city=="Kanpur" else pins[0]
             self.open_location(page)
             page.locator("#estimate-city").select_option(city)
             page.locator("#locality-pin").fill(pin)
@@ -1056,7 +1060,8 @@ class Smoke(unittest.TestCase):
             self.assertFalse(page.locator("#locality-demand").is_visible())
             self.assertFalse(page.locator(".detail-actions a[href='/cart/']").is_visible())
             self.assertIn(pin,page.locator("#app-location-label").inner_text())
-            self.assertIn("Est.",page.locator('[data-minutes="60"]').inner_text())
+            expected=["₹159.00","₹179.00","₹219.00"][tier]
+            self.assertIn("Est. "+expected,page.locator('[data-minutes="60"]').inner_text())
             self.assertIn("Not a confirmed price",page.locator("#detail-price").inner_text())
             self.assertIn("sign in or create an account",page.locator("#visit-next-step").inner_text())
         page.locator("#detail-assist").click()
