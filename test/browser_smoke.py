@@ -26,8 +26,8 @@ class Smoke(unittest.TestCase):
         cls.server.shutdown()
         cls.server.server_close()
 
-    def setup_page(self,role=None,width=390):
-        context=self.browser.new_context(viewport={"width":width,"height":844},service_workers="block")
+    def setup_page(self,role=None,width=390,service_workers="block"):
+        context=self.browser.new_context(viewport={"width":width,"height":844},service_workers=service_workers)
         self.addCleanup(context.close)
         page=context.new_page()
         errors=[]
@@ -310,6 +310,44 @@ class Smoke(unittest.TestCase):
                     self.assertGreaterEqual(btn.bounding_box()["height"],44)
                 self.assertTrue(page.evaluate("document.documentElement.scrollWidth <= innerWidth + 1"))
             self.assertEqual(legacy,[])
+
+    def test_approved_responsive_hero(self):
+        for width in (320,390,768,1024,1440):
+            page,_=self.setup_page(width=width)
+            page.goto(self.url)
+            img=page.locator(".home-portrait .hero-img")
+            img.evaluate("(el)=>el.decode()")
+            self.assertTrue(img.evaluate("(el)=>el.currentSrc.endsWith('/assets/professional-1fd821e8.avif')"))
+            self.assertEqual(img.evaluate("(el)=>[el.naturalWidth,el.naturalHeight]"),[640,800])
+            photo=page.locator(".home-portrait").bounding_box()
+            copy=page.locator(".home-welcome").bounding_box()
+            cards=page.locator(".quick-bookings").bounding_box()
+            self.assertGreaterEqual(photo["height"],240,(width,photo))
+            self.assertGreaterEqual(photo["width"],220,(width,photo))
+            if width<=600:
+                self.assertGreater(photo["y"],copy["y"])
+                self.assertGreaterEqual(cards["y"],photo["y"]+photo["height"]-2)
+            else:
+                self.assertGreater(photo["x"],copy["x"])
+            self.assertTrue(page.evaluate("document.documentElement.scrollWidth <= innerWidth + 1"))
+            self.assertEqual(page.locator(".quick-book").count(),2)
+
+    def test_real_service_worker_retires_legacy_cache(self):
+        page,_=self.setup_page(service_workers="allow")
+        page.goto(self.url+"/assets/logo.svg")
+        page.evaluate("""async()=>{const c=await caches.open('homehelp-static-v8');await c.put('/assets/style.css',new Response('body{font-family:serif}',{headers:{'Content-Type':'text/css'}}));}""")
+        page.goto(self.url)
+        page.wait_for_function("navigator.serviceWorker.controller !== null")
+        page.wait_for_function("async()=>!(await caches.keys()).includes('homehelp-static-v8')")
+        self.assertEqual(page.locator("html").evaluate("(el)=>getComputedStyle(el).getPropertyValue('--homehelp-ui-contract').trim()"),"3")
+        self.assertTrue(page.evaluate("async()=> (await caches.keys()).some(k=>k.startsWith('homehelp-release-'))"))
+        page.context.set_offline(True)
+        try:
+            page.goto(self.url+"/book/",wait_until="domcontentloaded")
+            page.get_by_role("heading",name="You are offline").wait_for()
+            self.assertEqual(page.locator("#booking").count(),0)
+        finally:
+            page.context.set_offline(False)
 
     def test_original_service_images(self):
         page,_=self.setup_page()

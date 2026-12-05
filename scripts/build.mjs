@@ -3,7 +3,7 @@ import {join,extname} from 'node:path';
 import {createHash} from 'node:crypto';
 const dirs=['account','admin','assets','book','cancellation','cart','cities','faq','how-it-works','locality','privacy','professionals','services','src','super-admin','support','terms','worker'];
 const root=['index.html','manifest.webmanifest','sw.js'];
-const allowed=new Set(['.html','.css','.js','.svg','.webp','.png','.jpg','.jpeg','.webmanifest','.ico']);
+const allowed=new Set(['.html','.css','.js','.svg','.webp','.avif','.png','.jpg','.jpeg','.webmanifest','.ico']);
 const output='dist';
 const modules=(await readdir('src')).filter(n=>n.endsWith('.js')).sort();
 const uiFiles=['assets/style.css',...modules.map(n=>'src/'+n)];
@@ -22,7 +22,8 @@ async function copy(path){
   const html=await readFile(path,'utf8');
   if(!html.includes('href="/assets/style.css"')||!html.includes('src="/src/app.js"'))throw Error('Missing shared UI entry: '+path);
   const result=html.replace('href="/assets/style.css"','href="/'+releaseDir+'/style.css"').replace('src="/src/app.js"','src="/'+releaseDir+'/app.js"').replace('</head>','<meta name="homehelp-release" content="'+release+'"><link rel="preconnect" href="https://sapwfzxaflwpxliwixxn.supabase.co" crossorigin></head>');
-  await writeFile(join(output,path),result);bytes+=Buffer.byteLength(result);
+  const htmlOutput=path==='index.html'?result.replace('</head>','<link rel="preload" as="image" type="image/avif" href="/assets/professional-1fd821e8.avif" fetchpriority="high"></head>'):result;
+  await writeFile(join(output,path),htmlOutput);bytes+=Buffer.byteLength(htmlOutput);
  }else if(path==='sw.js'){
   const src=await readFile(path,'utf8');
   const result=src.replace('__HOMEHELP_RELEASE__',release).replace('__HOMEHELP_PRECACHE__',JSON.stringify(['/'+releaseDir+'/style.css','/offline.html']));

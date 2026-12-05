@@ -77,3 +77,6 @@ Production HTML uses a single SHA-256 fingerprinted CSS/ES module directory for 
 
 ### JavaScript loading budget
 Public pages no longer eagerly load enterprise/workforce modules. Authenticated dashboards load their own code on demand; announcements and referrals are separated into a small customer module. Service worker install precaches only the offline page and stylesheet, not unused JavaScript; versioned scripts cache when requested. Native ES modules, CSS layouts/animation and HTML controls are retained without adding a framework. Browser tests assert that public routes never request the staff or private customer modules.
+
+### Approved photographic hero
+The approved generated professional portrait is stored locally as a 640×800 AVIF (13,537 bytes), with the previous bundled WebP as a compatibility fallback. Responsive CSS displays a large portrait in both desktop and narrow mobile/PWA layouts; the homepage preloads only the selected modern photo. Booking actions and locality checks remain unchanged. Added browser checks for actual portrait decoding/dimensions and active service-worker cleanup/offline behavior.

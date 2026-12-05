@@ -16,3 +16,7 @@ if(!css.includes('--homehelp-ui-contract:3')||!css.includes('.booking-guide{'))t
 const sw=await readFile('dist/sw.js','utf8');if(!sw.includes(release.split('/')[1])||sw.includes('__HOMEHELP_'))throw Error('Service worker release mismatch');
 for(const module of (await readdir('src')).filter(p=>p.endsWith('.js'))){const source=await readFile('src/'+module);const compiled=await readFile('dist/'+release+'/'+module);if(!source.equals(compiled))throw Error('Module version mismatch: '+module);}
 console.log('All '+htmlFiles.length+' HTML routes and module graph use '+release);
+
+const portrait=await readFile('dist/assets/professional-1fd821e8.avif');
+if(portrait.length!==13537||portrait.subarray(4,12).toString()!=='ftypavif')throw Error('Approved hero portrait missing or invalid');
+console.log('Approved original AVIF hero: '+portrait.length+' bytes.');
