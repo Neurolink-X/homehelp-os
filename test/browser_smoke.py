@@ -106,7 +106,8 @@ class Smoke(unittest.TestCase):
                 payload=[{"id":"address1","label":"Home","zone_id":"z1","address":"Fictional saved address for QA"}]
             elif "/rest/v1/customer_preferences" in url and role=="customer":
                 payload=[{"default_address_id":"address1","preferred_mode":"scheduled","preferred_minutes":60}]
-            elif "/rest/v1/zones" in url: payload=[{"id":"z1","city":"QA City","pincode":"999998","enabled":True}]
+            elif "/rest/v1/public_testimonials" in url: payload=state.get("testimonials",[])
+            elif "/rest/v1/zones" in url: payload=[] if state.get("no_zones") else [{"id":"z1","city":"QA City","pincode":"999998","enabled":True}]
             elif "/rest/v1/bookings" in url:
                 if method=="POST":
                     body=r.request.post_data_json
@@ -497,6 +498,63 @@ class Smoke(unittest.TestCase):
         self.assertTrue(state["offer_declined"])
         self.assertEqual(len(state["bookings"]),0)
 
+
+    def test_no_implicit_city_and_inactive_locality(self):
+        page,state=self.setup_page(width=320)
+        state["no_zones"]=True
+        page.goto(self.url+"/")
+        price=page.locator("[data-service-price=hourly-help]")
+        price.get_by_text("Select area for pricing").wait_for()
+        self.assertNotIn("Kanpur",price.inner_text())
+        page.goto(self.url+"/book/?service=hourly-help")
+        page.locator("#checkout-pin").wait_for()
+        self.assertFalse(page.locator("#booking-zone").is_visible())
+        page.locator("#checkout-reason").get_by_text("enter your PIN",exact=False).wait_for()
+        page.locator("#checkout-pin").fill("208027")
+        page.locator("#check-booking-pin").click()
+        page.locator("#checkout-reason").get_by_text("not open",exact=False).wait_for()
+        self.assertEqual(page.locator("#checkout-city").input_value(),"Kanpur")
+        self.assertTrue(page.locator("#submit").is_disabled())
+        self.assertIn("Est.",page.locator("#price").inner_text())
+        self.assertEqual(len(state["bookings"]),0)
+        page.locator("#checkout-next").click()
+        self.assertIn("pin=208027",page.url)
+        page.locator("#login").wait_for()
+        self.assertTrue(page.locator('a[href="tel:+919889305803"]').count()>0)
+
+    def test_checkout_signin_keeps_visit_details(self):
+        page,state=self.setup_page(width=390)
+        page.goto(self.url+"/book/")
+        page.locator("#checkout-pin").fill("999998")
+        page.locator("#check-booking-pin").click()
+        page.locator("#price").get_by_text("₹120.00").wait_for()
+        page.locator("#booking textarea[name=address]").fill("Fictional address entered before sign in")
+        page.locator("#checkout-next").get_by_text("Sign in or create account").wait_for()
+        page.locator("#checkout-next").click()
+        self.assertTrue(page.locator("#login input[name=email]").evaluate("(el)=>document.activeElement===el"))
+        page.locator("#login input[name=email]").fill("qa@example.test")
+        page.locator("#login input[name=password]").fill("fixture-password")
+        page.locator("#auth-submit").click()
+        page.locator("#login").wait_for(state="detached")
+        self.assertEqual(page.locator("#booking textarea[name=address]").input_value(),"Fictional address entered before sign in")
+        self.assertEqual(page.locator("#booking-zone").input_value(),"z1")
+        self.assertTrue(page.locator("#submit").is_enabled())
+        self.assertEqual(len(state["bookings"]),0)
+
+    def test_verified_review_display_and_support_footer(self):
+        page,state=self.setup_page(width=320)
+        state["testimonials"]=[{"rating":5,"comment":"Synthetic browser test review only","created_at":"2026-12-05T00:00:00Z"}]
+        page.goto(self.url)
+        page.locator("#testimonials .testimonial-card").get_by_text("Synthetic browser test review only").wait_for()
+        self.assertEqual(page.locator(".footer-contact a[href^='tel:']").count(),1)
+        self.assertEqual(page.locator(".footer-contact a[href^='mailto:']").count(),1)
+        self.assertTrue(page.evaluate("document.documentElement.scrollWidth <= innerWidth + 1"))
+        page.goto(self.url+"/how-it-works/")
+        page.locator(".phone-island").wait_for()
+        page.locator('[data-guide="2"]').click()
+        self.assertEqual(page.locator("[data-guide-title]").inner_text(),"Review & request")
+        self.assertTrue(page.evaluate("document.documentElement.scrollWidth <= innerWidth + 1"))
+
     def test_approved_responsive_hero(self):
         for width in (320,390,768,1024,1440):
             page,_=self.setup_page(width=width)
@@ -517,7 +575,7 @@ class Smoke(unittest.TestCase):
                 self.assertGreater(photo["x"],copy["x"])
             self.assertTrue(page.evaluate("document.documentElement.scrollWidth <= innerWidth + 1"))
             self.assertEqual(page.locator(".quick-book").count(),2)
-            self.assertIn("More time for",page.locator(".home-welcome h1").inner_text())
+            self.assertIn("Reliable home help",page.locator(".home-welcome h1").inner_text())
             self.assertNotIn("forwhat",page.locator(".home-welcome h1").inner_text())
 
     def test_real_service_worker_retires_legacy_cache(self):
