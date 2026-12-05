@@ -692,6 +692,25 @@ class Smoke(unittest.TestCase):
                     box=link.bounding_box()
                     self.assertGreaterEqual(box["height"],44,(width,height,route))
 
+    def test_city_launch_manager_permissions_and_readiness(self):
+        page,state=self.setup_page("super_admin",390)
+        page.goto(self.url+"/super-admin/")
+        page.locator("[data-tab=launch]").click()
+        page.locator("#launch-city").select_option("QA City")
+        page.locator("#launch-select").click()
+        self.assertIn("1 selected",page.locator("#launch-count").inner_text())
+        page.locator("#launch-check").click()
+        page.locator("#launch-status").get_by_text("0 of 1 PIN codes passed planning checks.").wait_for()
+        self.assertIn("Not ready",page.locator("#launch-report").inner_text())
+        page.locator("#launch-open").click()
+        page.locator("#launch-status").get_by_text("Activation blocked",exact=False).wait_for()
+        self.assertFalse(any(x["action"]=="set_zone" for x in state["operations"]))
+        self.assertTrue(page.evaluate("document.documentElement.scrollWidth<=innerWidth+1"))
+        admin,_=self.setup_page("admin",390)
+        admin.goto(self.url+"/admin/")
+        admin.locator("[data-tab=overview]").wait_for()
+        self.assertEqual(admin.locator("[data-tab=launch]").count(),0)
+
     def test_responsive_staff_tabs(self):
         for width in (320,768,1440):
             page,_=self.setup_page("super_admin",width)
