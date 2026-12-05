@@ -14,6 +14,11 @@ function replaceSession(value){sessionEpoch++;save(value);}
 // Never expose database errors, schema names, tokens, or network exception strings to UI.
 const safeMessages=new Map([
  ['Invalid login credentials','Email or password is incorrect.'],
+ ['Choose a work area in your registered city','Choose a PIN in your registered city.'],
+ ['Professional is outside the permitted service area','This professional is outside the permitted service area.'],
+ ['Review the uploaded identity document first','Review and approve the submitted identity document before approving KYC.'],
+ ['Enter a valid UPI transaction reference','Enter the transaction reference from your UPI app.'],
+ ['Payment already submitted or verified','Payment is already awaiting verification or verified.'],
  ['Email not confirmed','Please verify your email before signing in.'],
  ['User already registered','This email is already registered. Please sign in.'],
  ['Price changed; review your updated quote','The price has changed. Please review the updated total.'],
@@ -222,3 +227,5 @@ export async function uploadKyc(file){if(!session)throw Error('Sign in required.
 export async function openKyc(path){if(!/^[0-9a-f-]{36}\/[0-9a-f-]{36}\.(jpg|png)$/.test(path))throw Error('Invalid document reference');const res=await fetch(BASE+'/storage/v1/object/authenticated/homehelp-kyc/'+path,{headers:{apikey:KEY,Authorization:'Bearer '+await token()},cache:'no-store',signal:AbortSignal.timeout(15000)});if(!res.ok)throw Error('Document unavailable.');const blob=await res.blob();if(!['image/jpeg','image/png'].includes(blob.type))throw Error('Unsupported document type');return URL.createObjectURL(blob);}
 
 export async function pushRegistration(action,payload={}){if(!session)throw Error('Sign in required.');return request('/rest/v1/rpc/homehelp_push_registration',{method:'POST',body:JSON.stringify({action,payload})},await token());}
+
+export async function customerPayment(action,payload={}){if(!session)throw Error('Sign in required.');return request('/rest/v1/rpc/homehelp_customer_payment',{method:'POST',body:JSON.stringify({action,payload})},await token());}
