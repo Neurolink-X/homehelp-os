@@ -207,3 +207,64 @@ main .auth-panel .check{display:flex;align-items:center;min-height:44px;gap:8px;
 
 /* Genuine published review aggregates only. Empty states occupy no card space. */
 .service-rating{display:inline-flex;align-items:center;gap:4px;font-size:13px;line-height:1.45;font-weight:650;color:#405b4a;overflow-wrap:anywhere}.service-rating>span{color:#946411;font-size:15px}.service-rating[hidden]{display:none!important}.installed-app .service-rating{font-size:12px;line-height:1.35;flex-wrap:wrap}.detail-copy>.service-rating,.service-review-section>.service-rating{font-size:15px;margin:0 0 12px}.service-review-section #service-reviews{margin-top:8px}.service-review-section .testimonial-grid{margin-top:12px}
+
+/* Professional-first homepage hero. The approved 640 x 800 portrait is kept intact. */
+.home-quick .home-hero-grid{isolation:isolate;overflow:hidden}
+.home-quick .home-portrait{align-self:center;justify-self:end;width:min(100%,500px);max-width:100%;height:auto;max-height:none;aspect-ratio:4/5;border-radius:18px;box-shadow:none}
+.home-quick .home-portrait picture{display:block;width:100%;height:100%}
+.home-quick .home-portrait .hero-img{width:100%;height:100%;max-width:100%;max-height:100%;object-fit:contain;object-position:center bottom}
+.home-quick .home-portrait figcaption{display:none}
+.installed-app .home-quick{margin:12px 0 16px}
+.installed-app .home-quick .home-hero-grid{grid-template-columns:minmax(0,.46fr) minmax(0,.54fr);grid-template-areas:"copy photo" "booking booking";grid-template-rows:auto auto;gap:12px 8px;padding:12px;background:linear-gradient(145deg,#087b55,#064b38);border-radius:20px;align-items:center}
+.installed-app .home-quick .home-welcome{padding:0;gap:8px;min-width:0}
+.installed-app .home-quick .home-welcome h1{font-size:clamp(22px,5.9vw,44px);line-height:1.13;letter-spacing:-.035em;text-wrap:balance}
+.installed-app .home-quick .home-welcome p{font-size:13px;line-height:1.45}
+.installed-app .home-quick .home-portrait{width:100%;max-width:480px;max-height:none;aspect-ratio:4/5;border-radius:14px;background:#e5f2e8;align-self:end;justify-self:end}
+.installed-app .home-quick .quick-bookings{align-self:start;margin:0;padding:0;gap:10px;grid-template-columns:repeat(2,minmax(0,1fr))}
+.installed-app .home-quick .quick-book{min-height:104px;justify-content:center;padding:12px}
+@media(max-width:600px){
+ .home-quick .home-portrait{width:min(100%,380px);justify-self:center}
+ .installed-app .home-quick .home-portrait{width:100%;justify-self:end}
+ .installed-app .home-quick .home-welcome .home-kicker{font-size:10px;line-height:1.35;letter-spacing:.045em}
+ .installed-app .home-quick .hero-explore{font-size:12px;line-height:1.4;min-height:36px}
+}
+@media(max-width:350px){
+ .installed-app .home-quick .home-hero-grid{gap:10px 6px;padding:10px}
+ .installed-app .home-quick .home-welcome h1{font-size:21px}
+ .installed-app .home-quick .home-welcome p{font-size:12px}
+ .installed-app .home-quick .quick-book{padding:10px;min-height:96px}
+}
+@media(min-width:768px){
+ .installed-app .home-quick .home-hero-grid{padding:clamp(18px,3vw,32px);gap:18px}
+ .installed-app .home-quick .home-welcome p{font-size:17px;max-width:32ch}
+}
+.home-quick .home-portrait .hero-img.hero-source-fallback{width:min(100%,307px);height:auto;max-height:100%;object-fit:contain;margin:auto}
+.home-quick .home-portrait .hero-img.photo-fallback{width:80px;height:80px;object-fit:contain;margin:auto}
+
+/* Inline skeletons: match page content, not a second OS splash. No layout-blocking animation. */
+.page-skeleton{display:grid;gap:12px;min-width:0;padding:4px 0}.sk-status{margin:0!important;color:#405b4a;font-size:14px;line-height:1.5;font-weight:600}.sk-shapes{display:grid;gap:12px;min-width:0;pointer-events:none}.sk-shapes span{display:block;background:#e3ebe4;border-radius:8px}.sk-bar{height:12px;width:100%;max-width:100%}.sk-bar.sk-medium{width:67%}.sk-bar.sk-short{width:35%}.sk-row{display:grid;grid-template-columns:52px minmax(0,1fr);gap:12px;align-items:center;padding:12px;border:1px solid #e6ece7;border-radius:12px}.sk-row>div,.sk-field{display:grid;gap:8px}.sk-thumb{width:52px;height:52px}.sk-input{height:48px}.sk-button{width:min(100%,180px);height:48px}.sk-media{height:clamp(120px,35vw,245px);width:100%}.sk-metrics{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}.sk-metrics>div{display:grid;gap:10px;padding:12px;border:1px solid #e6ece7;border-radius:12px}.sk-metrics .sk-bar{height:15px}.startup-retry{font-size:14px;color:#405b4a;line-height:1.5}.startup-retry a{text-decoration:underline;text-underline-offset:3px}.page-skeleton.skeleton-compact{max-width:460px}.page-skeleton.skeleton-form{max-width:680px}
+@media(prefers-reduced-motion:no-preference){.sk-shapes{animation:homehelp-skeleton-breathe 1.6s ease-in-out infinite alternate}@keyframes homehelp-skeleton-breathe{from{opacity:.62}to{opacity:1}}}
+@media(max-width:350px){.sk-metrics{grid-template-columns:repeat(2,minmax(0,1fr))}.sk-row{padding:10px;gap:8px}}
+
+/* Avoid pinned controls covering input fields in landscape or a reduced viewport. */
+.installed-app{scroll-padding-top:132px;scroll-padding-bottom:calc(var(--app-nav-height) + env(safe-area-inset-bottom,0px) + 16px)}
+.installed-app #app-location{min-width:0}.installed-app .app-location-row button>span:nth-child(2){max-width:100%}
+.installed-app .app-bottom-nav a{min-width:0}
+@media(max-height:520px){
+ .installed-app{scroll-padding-top:16px}
+ .installed-app #header{position:relative}
+ .installed-app .detail-actions,.installed-app .checkout-actions,.installed-app .cart-visit-panel>.actions{position:static}
+ .installed-app .app-bottom-nav{box-shadow:none}
+}
+
+/* Address/PIN-first entry, no extra startup modal or forced permission prompt. */
+.location-address-entry{border:1px solid #dce7de;border-radius:12px;padding:8px 12px;min-width:0}.location-address-entry summary{display:list-item;cursor:pointer;min-height:32px;padding:6px 0;color:#126849;font-size:14px;font-weight:650}.location-address-entry[open]{display:grid;gap:8px}.location-address-entry input{width:100%;min-width:0;margin:5px 0}.location-address-entry .chip{min-height:44px}.location-address-entry .fine{margin:0;font-size:13px;line-height:1.5}.installed-app .location-collapsed>.location-address-entry{display:none}.installed-app .home-area.location-first-entry{margin:12px 0;padding:16px;border:1px solid #c8dfd0;background:#f6faf7}.installed-app .home-area.location-first-entry h2{font-size:20px;line-height:1.3}.installed-app .home-area.location-first-entry .city-chips{display:none}
+
+#location-saved-label{display:grid;gap:6px;min-width:0}#location-saved-label[hidden],.installed-app .location-collapsed>#location-saved-label{display:none!important}#location-saved-address{width:100%;min-width:0;font-size:16px;min-height:46px}
+
+/* Optional onboarding: a small location reminder instead of a blocking entry screen. */
+.location-onboarding-actions{display:grid;gap:5px;margin-top:10px;text-align:center}.location-onboarding-actions .chip{justify-self:center;min-height:44px;padding:8px 20px}.location-onboarding-actions .fine{margin:0;font-size:13px;line-height:1.5;color:#405b4a}.location-onboarding-actions[hidden],.location-deferred-summary{display:none!important}
+.installed-app .home-area.location-deferred{margin:10px 0;padding:12px;border:1px solid #dce7de;border-radius:14px;background:#fff}
+.home-area.location-deferred>h2,.home-area.location-deferred>.locality-picker,.home-area.location-deferred>.city-chips,.home-area.location-deferred>.location-onboarding-actions{display:none!important}
+.home-area.location-deferred>.location-deferred-summary{display:flex!important;align-items:center;justify-content:space-between;gap:12px}.location-deferred-summary>div{min-width:0}.location-deferred-summary strong{font-size:15px;line-height:1.35}.location-deferred-summary p{font-size:13px;line-height:1.45;margin:4px 0 0;color:#405b4a}.location-deferred-summary .chip{flex:none;min-height:44px;white-space:normal;text-align:center}
+.installed-app .home-quick{scroll-margin-top:132px}@media(max-height:520px){.installed-app .home-quick{scroll-margin-top:12px}}@media(max-width:350px){.location-deferred-summary{flex-wrap:wrap}.location-deferred-summary .chip{width:100%}}

@@ -119,6 +119,9 @@ class Smoke(unittest.TestCase):
             elif "/rest/v1/bookings" in url:
                 if method=="POST":
                     body=r.request.post_data_json
+                    if state.get("booking_failure")=="empty_receipt":
+                        r.fulfill(status=200,headers=headers,body="[]")
+                        return
                     state["bookings"].append(dict(body,id="b1",status="requested",total_paise=12000))
                 payload=state["bookings"]
             elif "/rest/v1/locality_requests" in url:
@@ -204,6 +207,43 @@ class Smoke(unittest.TestCase):
             page.goto(link)
             page.locator("#add").wait_for()
             self.assertTrue(page.evaluate("document.documentElement.scrollWidth <= innerWidth + 1"),link)
+
+    def test_hourly_cart_retains_visit_and_duration(self):
+        page,state=self.setup_page(width=390)
+        page.goto(self.url+"/services/hourly-help/")
+        page.locator("#locality-pin").fill("999998")
+        page.locator("#locality-check button").click()
+        page.locator("#add").get_by_text("Add to cart").wait_for()
+        page.locator("#add").click()
+        page.locator("#cart-continue").get_by_text("Continue to checkout").wait_for()
+        page.goto(self.url+"/services/bathroom/")
+        page.locator("#add").get_by_text("Add to cart").wait_for()
+        page.locator("#add").click()
+        page.locator("#cart-continue").get_by_text("Continue to checkout").wait_for()
+        self.assertEqual(page.evaluate("JSON.parse(sessionStorage.getItem('homehelp-cart'))"),{"service":"hourly-help","minutes":60,"tasks":["bathroom"]})
+        page.locator('[data-remove="bathroom"]').click()
+        page.locator("#cart-continue").get_by_text("Continue to checkout").wait_for()
+        self.assertEqual(page.evaluate("JSON.parse(sessionStorage.getItem('homehelp-cart'))"),{"service":"hourly-help","minutes":60,"tasks":[]})
+        self.assertEqual(len(state["bookings"]),0)
+
+    def test_unconfirmed_booking_receipt_retains_draft(self):
+        page,state=self.setup_page("customer",390)
+        page.goto(self.url+"/book/")
+        page.locator("#checkout-pin").fill("999998")
+        page.locator("#check-booking-pin").click()
+        page.locator("#price").get_by_text("₹120.00",exact=False).wait_for()
+        page.locator("#booking textarea[name=address]").fill("Fictional QA address for receipt test")
+        page.on("dialog",lambda d:d.accept())
+        state["booking_failure"]="empty_receipt"
+        page.locator("#submit").click()
+        page.locator("#status").get_by_text("Booking receipt could not be confirmed",exact=False).wait_for()
+        self.assertEqual(len(state["bookings"]),0)
+        self.assertEqual(page.locator("#booking textarea[name=address]").input_value(),"Fictional QA address for receipt test")
+        self.assertTrue(page.url.endswith("/book/"))
+        state["booking_failure"]=None
+        page.locator("#submit").click()
+        page.wait_for_url("**/account/?received=*")
+        self.assertEqual(len(state["bookings"]),1)
 
     def test_customer_cart_checkout(self):
         page,state=self.setup_page()
@@ -329,6 +369,93 @@ class Smoke(unittest.TestCase):
         self.assertEqual(page.locator("#price").inner_text(),"₹100.00")
         page.locator("#mode").select_option("recurring")
         self.assertFalse(page.locator("#coupon-area").is_visible())
+
+    def test_signed_in_saved_address_sets_service_area(self):
+        page,state=self.setup_page("customer",390)
+        page.add_init_script("Object.defineProperty(navigator,'standalone',{get:()=>true})")
+        page.goto(self.url)
+        page.locator("#location-saved-address").wait_for()
+        self.assertIn("Home · QA City · 999998",page.locator("#location-saved-address").inner_text())
+        page.locator("#location-saved-address").select_option("999998")
+        page.locator(".locality-picker.location-collapsed").wait_for()
+        self.assertIn("999998",page.locator("#app-location-label").inner_text())
+        self.assertNotIn("Fictional saved address",page.locator("main").inner_text())
+        page.goto(self.url+"/book/")
+        page.locator("#price").get_by_text("₹120.00",exact=False).wait_for()
+        self.assertEqual(page.locator("#checkout-pin").input_value(),"999998")
+        self.assertEqual(page.locator("#booking-zone").input_value(),"z1")
+        self.assertEqual(page.locator("#booking textarea[name=address]").input_value(),"")
+        self.assertEqual(len(state["bookings"]),0)
+
+    def test_optional_location_onboarding_and_required_booking(self):
+        page,state=self.setup_page(width=320)
+        page.add_init_script("Object.defineProperty(navigator,'standalone',{get:()=>true})")
+        page.goto(self.url)
+        page.locator("#location-skip").wait_for()
+        page.locator("#location-skip").click()
+        page.locator(".home-area.location-deferred").wait_for()
+        self.assertFalse(page.locator("#locality-pin").is_visible())
+        self.assertTrue(page.locator("#location-resume").is_visible())
+        self.assertTrue(page.locator(".home-quick h1").is_visible())
+        self.assertEqual(page.evaluate("sessionStorage.getItem('homehelp-zone')"),None)
+        self.assertFalse(page.locator('[data-service-price="hourly-help"]').is_visible())
+        page.goto(self.url+"/services/")
+        page.locator(".services-grid").first.wait_for()
+        page.goto(self.url)
+        page.locator(".home-area.location-deferred").wait_for()
+        page.locator(".quick-book").first.click()
+        self.assertTrue(page.locator("#locality-pin").is_visible())
+        self.assertTrue(page.locator("#locality-pin").evaluate("(e)=>document.activeElement===e"))
+        page.locator("#locality-pin").fill("208027")
+        page.locator("#locality-check button").click()
+        page.locator("#locality-title").get_by_text("This location is not serviceable yet").wait_for()
+        page.locator("#location-skip").click()
+        self.assertTrue(page.locator("#location-resume").is_visible())
+        self.assertFalse(page.locator('[data-quick-add="bathroom"]').is_visible())
+        page.locator("#location-resume").click()
+        page.locator("#locality-pin").fill("999998")
+        page.locator("#locality-check button").click()
+        page.locator(".locality-picker.location-collapsed").wait_for()
+        self.assertEqual(page.evaluate("sessionStorage.getItem('homehelp-location-deferred')"),None)
+        self.assertFalse(page.locator("#location-skip").is_visible())
+        page.locator(".quick-book").first.click()
+        page.locator("#booking").wait_for()
+        self.assertEqual(page.locator("#checkout-pin").input_value(),"999998")
+        self.assertFalse(page.locator("#submit").is_enabled())
+        self.assertEqual(len(state["bookings"]),0)
+        self.assertTrue(page.evaluate("document.documentElement.scrollWidth<=innerWidth+1"))
+
+    def test_installed_opening_address_and_shared_local_prices(self):
+        page,state=self.setup_page(width=390)
+        page.add_init_script("Object.defineProperty(navigator,'standalone',{get:()=>true})")
+        page.goto(self.url)
+        area=page.locator(".home-area.location-first-entry")
+        area.wait_for()
+        self.assertLess(area.bounding_box()["y"],page.locator(".home-quick").bounding_box()["y"])
+        page.locator(".location-address-entry summary").click()
+        page.locator("#location-address-input").fill("Example address with no postal code")
+        page.locator("#location-address-use").click()
+        page.locator("#locality-feedback").get_by_text("Enter an address with one six-digit PIN",exact=False).wait_for()
+        page.locator("#location-address-input").fill("Example street, QA City 999998")
+        page.locator("#location-address-use").click()
+        page.locator(".locality-picker.location-collapsed").wait_for()
+        self.assertEqual(page.locator("#location-address-input").input_value(),"")
+        self.assertIn("999998",page.locator("#app-location-label").inner_text())
+        page.locator('[data-service-price="bathroom"]').get_by_text("₹150.00",exact=False).wait_for()
+        page.goto(self.url+"/services/bathroom/")
+        page.locator("#detail-price").get_by_text("₹150.00",exact=False).wait_for()
+        page.locator("#add").get_by_text("Add to cart").wait_for()
+        page.locator("#add").click()
+        page.locator("#cart-total").get_by_text("₹150.00",exact=False).wait_for()
+        page.locator("#app-location").click()
+        page.locator("#locality-pin").fill("208027")
+        page.locator("#locality-check button").click()
+        page.locator("#locality-title").get_by_text("This location is not serviceable yet").wait_for()
+        self.assertFalse(page.locator("#cart-continue").is_visible())
+        page.goto(self.url+"/")
+        page.locator("#locality-title").get_by_text("This location is not serviceable yet").wait_for()
+        self.assertFalse(page.locator('[data-quick-add="bathroom"]').is_visible())
+        self.assertEqual(len(state["bookings"]),0)
 
     def test_remembered_area_is_hint_and_revalidated_after_restart(self):
         page,state=self.setup_page(width=390)
@@ -502,6 +629,30 @@ class Smoke(unittest.TestCase):
         page.locator("#install-help").wait_for()
         page.get_by_role("button",name="Close").click()
 
+    def test_installed_responsive_customer_routes(self):
+        routes=["/","/services/","/services/hourly-help/","/services/fridge/","/cart/","/book/","/account/","/cities/","/locality/","/support/","/support/?callback=1","/support/?assist=1","/professionals/","/how-it-works/","/faq/","/privacy/","/terms/","/cancellation/"]
+        for width,height in ((320,568),(360,640),(390,844),(430,932),(844,390),(768,1024),(1024,768),(1440,900)):
+            page,_=self.setup_page(width=width)
+            page.set_viewport_size({"width":width,"height":height})
+            page.add_init_script("Object.defineProperty(navigator,'standalone',{get:()=>true})")
+            for route in routes:
+                page.goto(self.url+route)
+                page.locator(".app-bottom-nav").wait_for()
+                page.locator("main .wrap").wait_for()
+                if route=="/book/":
+                    page.locator("#booking").wait_for()
+                    if height<=520:
+                        self.assertEqual(page.locator(".checkout-actions").evaluate("(el)=>getComputedStyle(el).position"),"static")
+                if height<=520:
+                    self.assertNotEqual(page.locator("#header").evaluate("(el)=>getComputedStyle(el).position"),"sticky")
+                self.assertTrue(page.evaluate("document.documentElement.scrollWidth<=innerWidth+1"),(width,height,route))
+                nav=page.locator(".app-bottom-nav").bounding_box()
+                self.assertGreaterEqual(nav["y"],0,(width,height,route))
+                self.assertLessEqual(abs(nav["y"]+nav["height"]-height),2,(width,height,route))
+                for link in page.locator(".app-bottom-nav a").all():
+                    box=link.bounding_box()
+                    self.assertGreaterEqual(box["height"],44,(width,height,route))
+
     def test_responsive_staff_tabs(self):
         for width in (320,768,1440):
             page,_=self.setup_page("super_admin",width)
@@ -517,7 +668,7 @@ class Smoke(unittest.TestCase):
                     self.assertTrue(panel.inner_text().strip(),(width,tab))
                 else:
                     page.locator("#ops-view").wait_for()
-                    page.locator("#ops-view > p[role=status]").wait_for(state="detached")
+                    page.locator("#ops-view [data-skeleton]").wait_for(state="detached")
                     self.assertNotIn("Unable to load this module",page.locator("#ops-view").inner_text(),(width,tab))
                 self.assertTrue(page.evaluate("document.documentElement.scrollWidth <= innerWidth + 1"),(width,tab))
             worker,_=self.setup_page("professional",width)
@@ -856,6 +1007,47 @@ class Smoke(unittest.TestCase):
         self.assertTrue(guest.locator('a[href="tel:+919889305803"]').count()>0)
         self.assertEqual(guest.locator("#assisted-form").count(),0)
 
+    def test_brand_launcher_and_startup_skeleton(self):
+        page,_=self.setup_page(width=320)
+        manifest=json.loads(page.request.get(self.url+"/manifest.webmanifest").text())
+        self.assertEqual(manifest["name"],"HomeHelp")
+        self.assertEqual(manifest["short_name"],"HomeHelp")
+        self.assertEqual(manifest["id"],"/")
+        for icon in manifest["icons"]:
+            expected=int(icon["sizes"].split("x")[0])
+            page.goto(self.url+icon["src"])
+            self.assertEqual(page.locator("img").evaluate("(img)=>[img.naturalWidth,img.naturalHeight]"),[expected,expected])
+        page.goto(self.url+"/account/")
+        self.assertEqual(page.locator('link[rel="apple-touch-icon"]').get_attribute("href"),"/assets/homehelp-icon-v2-192.png")
+        page.locator("#login").wait_for()
+        self.assertEqual(page.locator("[data-skeleton]").count(),0)
+        self.assertEqual(page.locator(".startup-retry").count(),0)
+        self.assertTrue(page.evaluate("document.documentElement.scrollWidth<=innerWidth+1"))
+        ctx=self.browser.new_context(java_script_enabled=False,viewport={"width":320,"height":844})
+        self.addCleanup(ctx.close)
+        static=ctx.new_page()
+        for route,kind in (("/book/","form"),("/account/","list"),("/admin/","dashboard")):
+            static.goto(self.url+route)
+            self.assertEqual(static.locator("main [data-skeleton]").count(),1)
+            self.assertEqual(static.locator("main [data-skeleton]").get_attribute("data-skeleton"),kind)
+            self.assertTrue(static.locator(".startup-retry a").first.is_visible())
+        static.goto(self.url+"/")
+        self.assertEqual(static.locator("[data-skeleton]").count(),0)
+        self.assertTrue(static.locator("main h1").is_visible())
+
+    def test_checkout_loading_failure_recovery(self):
+        page,_=self.setup_page(width=320)
+        page.route("**/rest/v1/services?**",lambda r:r.abort())
+        page.goto(self.url+"/book/")
+        panel=page.locator("#booking-area")
+        panel.get_by_text("Could not check availability right now.",exact=False).wait_for()
+        self.assertEqual(panel.locator("[data-skeleton]").count(),0)
+        self.assertTrue(panel.get_by_role("button",name="Try again").is_visible())
+        page.unroute("**/rest/v1/services?**")
+        panel.get_by_role("button",name="Try again").click()
+        page.locator("#booking").wait_for()
+        self.assertEqual(page.locator("[data-skeleton]").count(),0)
+
     def test_static_public_seo_without_javascript(self):
         ctx=self.browser.new_context(java_script_enabled=False,viewport={"width":320,"height":844})
         self.addCleanup(ctx.close)
@@ -1041,6 +1233,27 @@ class Smoke(unittest.TestCase):
         page.goto(self.url+"/book/")
         page.locator("#booking").wait_for()
 
+
+    def test_installed_hero_professional_prominence(self):
+        for width in (320,360,390,430,768,1024):
+            page,_=self.setup_page(width=width)
+            page.add_init_script("Object.defineProperty(navigator,'standalone',{get:()=>true})")
+            page.goto(self.url)
+            hero=page.locator(".home-hero-grid")
+            photo=page.locator(".home-portrait")
+            img=photo.locator("img")
+            img.evaluate("(el)=>el.decode()")
+            media=photo.bounding_box()
+            copy=page.locator(".home-welcome").bounding_box()
+            cards=page.locator(".quick-bookings").bounding_box()
+            self.assertGreaterEqual(media["width"],copy["width"],(width,media,copy))
+            self.assertGreaterEqual(media["height"],media["width"]*1.2)
+            self.assertGreaterEqual(media["x"],copy["x"]+copy["width"]-1)
+            self.assertGreaterEqual(cards["y"],max(media["y"]+media["height"],copy["y"]+copy["height"])-2)
+            self.assertEqual(img.evaluate("(el)=>getComputedStyle(el).objectFit"),"contain")
+            self.assertEqual(img.evaluate("(el)=>[el.naturalWidth,el.naturalHeight]"),[640,800])
+            self.assertTrue(page.evaluate("document.documentElement.scrollWidth<=innerWidth+1"))
+            self.assertEqual(hero.locator(".quick-book").count(),2)
 
     def test_installed_media_visual_contract(self):
         for width,columns in ((320,2),(390,3),(768,4)):

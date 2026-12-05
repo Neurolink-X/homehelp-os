@@ -31,3 +31,9 @@ for(const path of htmlFiles){const route=path==='dist/index.html'?'/':'/'+path.s
 if(!html.includes('name="robots" content="'+(pub?'index, follow':'noindex, follow')))throw Error('Robots mismatch '+path);
 if(pub){const title=html.match(/<title>(.*?)<\/title>/)?.[1],desc=html.match(/name="description" content="([^"]+)"/)?.[1];if(!title||!desc||titles.has(title)||descriptions.has(desc)||!html.includes('<h1>')||!html.includes('application/ld+json')||html.includes('Loading HomeHelp'))throw Error('Missing/duplicate public SEO content '+path);titles.add(title);descriptions.add(desc);JSON.parse(html.match(/<script type="application\/ld\+json">([\s\S]*?)<\/script>/)[1]);}}
 console.log('Verified '+indexable.length+' indexable canonical routes, unique metadata, static content, JSON-LD, sitemap and private noindex.');
+
+const manifest=JSON.parse(await readFile('dist/manifest.webmanifest','utf8'));
+if(manifest.name!=='HomeHelp'||manifest.short_name!=='HomeHelp'||manifest.id!=='/')throw Error('App identity mismatch');
+for(const icon of manifest.icons){const png=await readFile('dist'+icon.src);const size=Number(icon.sizes.split('x')[0]);if(png.subarray(0,8).toString('hex')!=='89504e470d0a1a0a'||png.readUInt32BE(16)!==size||png.readUInt32BE(20)!==size)throw Error('Invalid app icon '+icon.src);}
+for(const path of htmlFiles){const html=await readFile(path,'utf8');if(!html.includes('rel="apple-touch-icon" href="/assets/homehelp-icon-v2-192.png"'))throw Error('Missing launcher branding '+path);if(html.includes('class="seo-content"')&&html.includes('data-skeleton='))throw Error('Public SEO route has startup placeholder '+path);}
+console.log('Verified launcher identity and branded icons across generated routes.');
