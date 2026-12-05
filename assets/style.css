@@ -200,3 +200,5 @@ main .auth-panel .check{display:flex;align-items:center;min-height:44px;gap:8px;
 @media(prefers-reduced-motion:reduce){.app-service-card,.app-quick-add,.app-bottom-nav a{animation:none;transition:none}}
 
 .home-portrait .hero-img.hero-source-fallback{width:min(100%,308px);height:auto;max-height:100%;object-fit:contain;margin:auto}.home-portrait picture:has(.hero-source-fallback){display:grid;place-items:center}.home-portrait .hero-img.photo-fallback{width:80px;height:80px;object-fit:contain}
+
+.installed-app .service-photo img{width:auto;max-width:min(100%,308px)}
