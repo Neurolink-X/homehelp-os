@@ -856,6 +856,47 @@ class Smoke(unittest.TestCase):
         self.assertTrue(guest.locator('a[href="tel:+919889305803"]').count()>0)
         self.assertEqual(guest.locator("#assisted-form").count(),0)
 
+    def test_brand_launcher_and_startup_skeleton(self):
+        page,_=self.setup_page(width=320)
+        manifest=json.loads(page.request.get(self.url+"/manifest.webmanifest").text())
+        self.assertEqual(manifest["name"],"HomeHelp")
+        self.assertEqual(manifest["short_name"],"HomeHelp")
+        self.assertEqual(manifest["id"],"/")
+        for icon in manifest["icons"]:
+            expected=int(icon["sizes"].split("x")[0])
+            page.goto(self.url+icon["src"])
+            self.assertEqual(page.locator("img").evaluate("(img)=>[img.naturalWidth,img.naturalHeight]"),[expected,expected])
+        page.goto(self.url+"/account/")
+        self.assertEqual(page.locator('link[rel="apple-touch-icon"]').get_attribute("href"),"/assets/homehelp-icon-v2-192.png")
+        page.locator("#login").wait_for()
+        self.assertEqual(page.locator("[data-skeleton]").count(),0)
+        self.assertEqual(page.locator(".startup-retry").count(),0)
+        self.assertTrue(page.evaluate("document.documentElement.scrollWidth<=innerWidth+1"))
+        ctx=self.browser.new_context(java_script_enabled=False,viewport={"width":320,"height":844})
+        self.addCleanup(ctx.close)
+        static=ctx.new_page()
+        for route,kind in (("/book/","form"),("/account/","list"),("/admin/","dashboard")):
+            static.goto(self.url+route)
+            self.assertEqual(static.locator("main [data-skeleton]").count(),1)
+            self.assertEqual(static.locator("main [data-skeleton]").get_attribute("data-skeleton"),kind)
+            self.assertTrue(static.locator(".startup-retry a").first.is_visible())
+        static.goto(self.url+"/")
+        self.assertEqual(static.locator("[data-skeleton]").count(),0)
+        self.assertTrue(static.locator("main h1").is_visible())
+
+    def test_checkout_loading_failure_recovery(self):
+        page,_=self.setup_page(width=320)
+        page.route("**/rest/v1/services?**",lambda r:r.abort())
+        page.goto(self.url+"/book/")
+        panel=page.locator("#booking-area")
+        panel.get_by_text("Could not check availability right now.",exact=False).wait_for()
+        self.assertEqual(panel.locator("[data-skeleton]").count(),0)
+        self.assertTrue(panel.get_by_role("button",name="Try again").is_visible())
+        page.unroute("**/rest/v1/services?**")
+        panel.get_by_role("button",name="Try again").click()
+        page.locator("#booking").wait_for()
+        self.assertEqual(page.locator("[data-skeleton]").count(),0)
+
     def test_static_public_seo_without_javascript(self):
         ctx=self.browser.new_context(java_script_enabled=False,viewport={"width":320,"height":844})
         self.addCleanup(ctx.close)
