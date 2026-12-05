@@ -1,221 +1,273 @@
 # HomeHelp OS
-Independent household-help platform inspired by the service model of Pronto. Original brand, code and assets. GitHub is the only source of truth; no Vercel deployment yet.
 
-## Run
-No framework or dependencies in this initial version. Node 22: `npm run check` and `npm test`. Serve repository root using `python3 -m http.server 8000` and open localhost:8000.
+Household-service booking and workforce operations platform for local service businesses. HomeHelp connects customers, verified household professionals and operations teams through a customer Progressive Web App (PWA), a separate Partner PWA and role-based administrative workspaces.
+
+**Production:** [homehelp-os.vercel.app](https://homehelp-os.vercel.app/) · **Source:** [Neurolink-X/homehelp-os](https://github.com/Neurolink-X/homehelp-os)
+
+> **Release status — 2026-12-05:** The frontend is deployed and Vercel reports READY for [PR #20](https://github.com/Neurolink-X/homehelp-os/pull/20), commit `165fad8`. The dedicated Supabase project currently reports **INACTIVE**. This is a deployed frontend, not an operationally ready household-service business. Authentication, live availability, bookings, staff actions and database-backed payments require a healthy backend and verified launch configuration. No service availability or arrival guarantee is claimed.
+
+## Contents
+
+- [Product status](#product-status)
+- [Where features work](#where-features-work)
+- [Core business workflows](#core-business-workflows)
+- [Architecture](#architecture)
+- [Local development](#local-development)
+- [Deployment and verification](#deployment-and-verification)
+- [Security and data](#security-and-data)
+- [Operational readiness and roadmap](#operational-readiness-and-roadmap)
+
+Additional documentation: [Operations runbook](docs/operations-runbook.md) · [Prioritized roadmap](docs/roadmap.md) · [Verification record](docs/verification.md) · [Postal data provenance](docs/postal-data-source.md).
+
+## Product status
+
+Status terms are deliberately distinct:
+
+- **Shipped:** code is present in the verified production frontend release or its source tree.
+- **Backend-dependent:** UI and SQL/RPC implementation exist; live operation requires the database and related services. Current production execution is not verified while Supabase is inactive.
+- **Partial:** a real workflow exists, but external integration, policy, scope or validation is missing.
+- **Pending:** not delivered, or evidence is insufficient to claim completion.
+
+| Capability | Status | Current scope and limitation |
+| --- | --- | --- |
+| Customer website and PWA | Shipped | Responsive service browsing, install flow, city/PIN header, bottom navigation in installed mode. Actual Android/iOS install and device performance still need testing. |
+| Service catalogue | Shipped / backend-dependent | 20 bundled service detail routes, search and filters, local WebP images, dynamic services and prices from live catalogue when available. |
+| Location and pricing | Backend-dependent | PIN-based coverage and exact enabled locality tariffs. City planning estimates are not live quotes or booking authorization. No GPS or paid maps API. |
+| Bookings and recurring visits | Backend-dependent | Instant, scheduled, daily and weekly requests; cart, address selection, price consent, timeline, cancel/reschedule and recurring controls. Not a paid membership. |
+| Accounts and recovery | Backend-dependent | Email/password signup, confirmation/recovery flows, server-controlled staff roles. Production SMTP, email delivery and real role E2E remain unverified. |
+| Recruitment and onboarding | Backend-dependent | Self-application, verified-email invitations, review status, manual identity and practical skills approval. Hindi/English recruitment landing and FAQs, not full multilingual dashboards. |
+| Private KYC | Backend-dependent | JPG/PNG up to 5 MB, applicant-owned storage paths, Admin/Super Admin document review; PDF and external identity verification not implemented. Actual file transfer E2E pending. |
+| Worker availability and dispatch | Backend-dependent | Shifts, locality base, skills, compensation, overlap/attendance checks, voluntary offers, timeout/reallocation and audited staff-assisted assignment. |
+| Worker suspension and reactivation | Backend-dependent | Super Admin holds with reason; unstarted assignments withdrawn, active visits must be resolved; reinstatement returns worker to verification. |
+| Operations dashboards | Backend-dependent | Order control, enquiries, directories, CRM, support, incidents, recruitment, reports and scoped employee access. All staff APIs require verified roles. |
+| City launch | Backend-dependent / partial | Prelaunch staffing and server-side readiness guard exist; batch writes remain sequential, and end-to-end launch activation needs retesting. |
+| Customer collections | Backend-dependent / partial | Optional UPI QR/deep link after completed visits, reference submission and staff bank verification, or recorded cash. No gateway/webhook or automated refunds. |
+| Professional settlements | Backend-dependent / partial | Earnings and manual incentives, recorded external transfers, unique reference and duplicate protection. No automatic disbursement or bank integration. |
+| Notifications | Backend-dependent / partial | In-app events and opt-in worker Web Push queue/Edge Function; actual device delivery and scheduler health require live validation. |
+| Expense tracker | Shipped | Local-only monthly ledger, categories, budget, edit/delete, CSV. No login or database; data persists in browser storage within fixed limits. |
+| Ratings and testimonials | Backend-dependent | Verified completed-visit reviews, consent and moderation; no fabricated testimonials or seeded review counts. |
+| Promotions and reports | Backend-dependent / partial | Coupon/referral rules, in-app notices, manual finance records, contribution estimates and baseline demand forecast. No payable referral wallet or advanced predictive model. |
+| Security and reliability | Partial | RLS, role checks, private RPCs, bounded retries, diagnostic events, CI and read-only probes. Independent alerts, load tests, backup restoration and real authenticated tests remain required. |
+| Paid membership and billing | Pending | No recurring subscription collection, renewal, entitlement enforcement or paid wallet. |
+
+## Where features work
+
+All routes are on the production origin above. Staff pages are access-controlled; appearing in this documentation does not grant access.
+
+| Page | Route | Purpose |
+| --- | --- | --- |
+| Home | [`/`](https://homehelp-os.vercel.app/) | Discover services, select area or defer selection, start a visit request. |
+| Services | [`/services/`](https://homehelp-os.vercel.app/services/) | Search/filter catalogue; detail routes under `/services/<slug>/`. |
+| Service areas | [`/cities/`](https://homehelp-os.vercel.app/cities/) | Check PIN, availability and local pricing. |
+| Cart / checkout | `/cart/`, `/book/` | Choose eligible tasks, duration, visit type, address, and confirm price before request. |
+| My account | `/account/` | Sign-in, bookings, saved addresses, profile, repeat controls, completed-visit payment and reviews. |
+| Monthly expenses | [`/expenses/`](https://homehelp-os.vercel.app/expenses/) | Private-to-device spending and budget tool, accessed from menu/footer. |
+| Coverage interest | `/locality/` | Request service coverage; interest is not a booking. |
+| Support | `/support/` | Call/email links, tickets; `?assist=1` for assisted service inquiry and `?callback=1` for callback. |
+| Help and policies | `/how-it-works/`, `/faq/`, `/privacy/`, `/terms/`, `/cancellation/` | Guidance and draft policies; commercial/legal approval required. |
+| Professional registration | [`/professionals/`](https://homehelp-os.vercel.app/professionals/) | Recruitment landing, self-registration or invitation claim. |
+| Partner app | [`/worker/`](https://homehelp-os.vercel.app/worker/) | Applicant progress; approved worker offers, visits, shifts, work base, earnings, documents, safety and updates. |
+| Admin / employee | `/admin/` | Operational functions available according to stored role and employee scopes. |
+| Super Admin | `/super-admin/` | Global operational controls, launch, settlements, pricing, role management and audit. |
+
+The header retains city and PIN, not the full house address; Account is in the menu. The existing footer links to services, support, policies, recruitment, visit planning and the expense tool. The separate Partner manifest is `/worker/manifest.webmanifest`; this is a web app, not a published native Play Store app.
+
+### Role and permission boundaries
+
+| Role | Intended permissions |
+| --- | --- |
+| Guest | Browse public content, estimates, contact links and local expense tracker; no authenticated booking write. |
+| Customer | Own requests, profile, addresses, payment references, feedback, support and coverage interest. |
+| Applicant / professional | Own application/documents; job access only after approval and eligibility; own accepted visits and earnings. |
+| Employee | Explicit scopes: CRM, incidents, analytics or read-only finance. No legacy unrestricted admin mutation. |
+| Admin | Professional applications/document review, order review and consent-based worker assignment, customer records and payment reconciliation, according to existing RPC checks. |
+| Super Admin | Global operational controls including city launch, worker suspension/reinstatement, assisted visit transitions, worker settlements, catalogue/pricing, role management and audit. |
+
+UI visibility is not the security boundary. Stored account roles, ownership checks, RLS and server RPC authorization are authoritative. Geographic staff scoping across all endpoints is pending.
+
+## Core business workflows
+
+### 1. Customer request and service fulfilment
+
+1. Browse services without sign-in. Choose a PIN or enter an address containing one. The application can remember city/PIN as an explicit device preference; availability must be rechecked.
+2. A published, enabled tariff and enabled locality are needed for online booking. City estimates are informational. If online booking is unavailable, direct the customer to an assisted inquiry or coverage-interest request.
+3. Sign in, choose service/tasks, supported duration and visit mode, enter the service address, and consent to the applicable price. The server checks price and booking eligibility.
+4. A requested order may be accepted by operations while staffing is pending. Staff acceptance is not worker acceptance.
+5. An eligible professional accepts the offer, or authorized staff confirm the assignment after genuine worker consent. The customer can then see the confirmed visit.
+6. Assigned visit progresses through travel, work in progress and completion. Customer changes are limited by the current visit state. Completed visits may expose payment and feedback actions.
+
+Automatic offers have a two-minute expiry in the checked-in dispatcher. Scheduler processing and notifications are not guaranteed arrival SLAs. Recurring visits are daily/weekly service requests, subject to pricing and coverage, not prepaid subscription billing.
+
+### 2. Professional onboarding
+
+`/professionals/` → verified account → application → `/worker/` progress screen → identity/safety/skills review → approval → configure work base and availability → eligible offers.
+
+- Staff review pending applications in **Professional approvals** and documents in **Verification & access**.
+- Pending applicants can submit private JPG/PNG identity images. Document approval does not by itself approve the professional. Manual identity review is still possible when no document was uploaded.
+- A short safety assessment and verified practical skills remain approval requirements; no compulsory paid classroom training is implemented.
+- Approved workers may publish availability, review an offer and voluntarily accept or decline. Before approval, new jobs are not exposed.
+- Super Admin can suspend a worker with an audit reason. Resolve active visits first; reinstatement requires a fresh onboarding review.
+
+### 3. Locality allocation and missed offers
+
+The server checks enabled coverage, active approval/KYC/safety, verified service skills, configured work-base PIN, registered city, matching shift, compensation, attendance and overlapping visits.
+
+- Same city is required. Cross-PIN matching requires a configured measured distance no greater than the worker preference and the 5,000-metre maximum. Missing work base or cross-PIN distance fails closed.
+- Same-PIN matching is a declared locality, not an exact GPS or road-distance measurement. No guarantee that every same-PIN journey is under 5 km.
+- Workers who miss an offer can be considered for staff-assisted assignment if otherwise eligible; explicit declines must not be bypassed.
+- Admin/Super Admin use **Order control** to inspect the order, obtain genuine worker consent, record a reason and assign. Super Admin may record valid visit transitions on the worker's behalf. These are audited actions, not simulated attendance.
+- Worker and customer status views synchronize using foreground polling; opt-in background notifications supplement it.
+
+### 4. City launch and demand capture
+
+Super Admin uses **City Launch Manager**, **Professional approvals**, **Workforce lifecycle**, **Locality pricing** and **Coverage zones**. Start with a small verified cluster, not blanket activation.
+
+1. Inspect existing disabled PINs and incoming requests.
+2. Recruit real workers and complete verification.
+3. Configure prelaunch work bases and matching shifts, then verify locality distances for cross-PIN coverage.
+4. Configure exact local tariffs and compensation. Draft/illustrative prices do not authorize bookings.
+5. Check readiness and explicitly enable only the prepared zones. The checked-in server guard requires configured prices, compensation, base and qualifying shifts. Revalidate the entire activation workflow before commercial launch.
+6. Keep inquiry and booking queues separate. Monitor actual fulfilment, complaints and capacity before expanding.
+
+The repository's postal planning dataset contains 784 mapped PINs; that is **not** evidence of 784 serviceable locations. See [provenance and limitations](docs/postal-data-source.md).
+
+### 5. Customer payment and worker payout
+
+These are two separate ledgers.
+
+- **Customer:** after a completed payable visit, if authorized collection settings are enabled, the customer can use the configured UPI QR or UPI app and submit a transaction reference. Staff verify the actual bank receipt before marking paid, or record actual cash receipt. A QR scan or a submitted reference is not proof of payment.
+- **Professional:** completed-visit earnings and recorded incentives are reconciled separately. Super Admin records an actual completed external payment with its unique reference; the application does not transfer funds.
+
+No payment gateway, automated bank reconciliation, automatic refunds, automated payout or membership billing is implemented. A verified business merchant account, approved commercial policies and payment reconciliation tests are commercial launch gates. Recipient identifiers, signing secrets and private documents must not be published in repository documentation.
+
+### 6. Monthly expense tracker
+
+Open `/expenses/` from the customer menu or footer. Add amount, date, category and optional note; choose month, set budget, inspect totals, edit/delete and export CSV.
+
+The ledger is independent from service payments and admin finance. It uses localStorage on the current browser origin, integer paise, 600 rows maximum, a 65,536-byte serialized cap, up to 24 monthly budgets, 80-character notes and 20 visible history records per page. The module loads on demand; no expense API, analytics upload or database storage is implemented. No automatic deletion at the limit. Export before clearing storage. Other people with access to the same browser may see the records; this is not encrypted or synchronized cross-device. Offline navigation of this route is not guaranteed by the present service worker.
 
 ## Architecture
-Static ES modules + Supabase Auth and PostgREST. The client contains only the project publishable key, never privileged keys. Database project: sapwfzxaflwpxliwixxn. All writes constrained by RLS. Public catalogue and coverage fallback never accepts bookings while unavailable. Use email/password auth until phone OTP provider is configured.
 
-## Implemented
-10 public/role pages; 20 services; search/filter; hourly multi-task request; 30–480 minute options; instant/scheduled/daily/weekly request modes; account and request history; worker applications; support tickets; read-only role-gated operations overview; service coverage; PWA shell; CI checks. Two local AI-generated photographic preview crops are included (hero and cleaning); remaining illustrations are placeholders pending full-size original photography.
+```mermaid
+flowchart TD
+    U[Customer browser / installed PWA] --> V[Vercel static site]
+    W[Partner PWA] --> V
+    A[Admin and Super Admin] --> V
+    V --> API[Supabase Auth / PostgREST / RPC]
+    API --> DB[(PostgreSQL with RLS)]
+    API --> S[Private KYC and public service images]
+    DB --> C[Database cron and dispatch]
+    C --> P[Push delivery queue]
+    P --> E[homehelp-push Edge Function]
+    E --> W
+    U --> L[Local expense ledger]
+```
+
+The diagram describes logical implementation, not current runtime health.
+
+| Layer | Checked-in implementation |
+| --- | --- |
+| Frontend | Native HTML, CSS and JavaScript ES modules; no React/Next.js dependency or separate Node application server. |
+| API and identity | `src/api.js`: Supabase Auth, PostgREST, RPC and Storage; public project publishable key only. |
+| Database | PostgreSQL migrations in `supabase/migrations/`, private helpers and RLS, transactional RPCs. Dedicated project ref `sapwfzxaflwpxliwixxn`. |
+| Jobs | Database cron for dispatch, repeat/recovery processing and push scheduler as defined by migrations. Actual health must be checked after reactivation. |
+| Notifications | `supabase/functions/homehelp-push/index.ts` uses pinned Web Push package, server-side scheduler authentication and private queue. |
+| Delivery | Vercel static `dist/`; generated immutable release directory, manifest and service worker. |
+| Verification | GitHub Actions, Node tests, Playwright browser fixtures, rollback-only SQL scripts and read-only production checks. |
+
+### Source map
+
+```text
+src/
+  app.js, api.js                 Shared routes, UI, identity and API access
+  catalog.js, details.js         Bundled service definitions and scope
+  location.js, pricing.js       Area and tariff logic
+  launch-pricing.js, launch-manager.js  Estimates and launch operations
+  partner*.js, workforce-admin.js, approval-queue.js
+                                Recruitment, professional lifecycle and KYC
+  booking-sync.js, operations-plus.js
+                                Visit sync, staff assignment, directories, hubs
+  enterprise.js, workspace.js  Operations and account/workforce controls
+  customer-payment.js          Customer receipt reconciliation
+  expenses.js, expense-store.js  Lazy local expense ledger
+assets/                         Original local service/brand images and CSS
+services/                       Built-in service detail HTML pages
+worker/                         Partner page and independent PWA manifest
+supabase/
+  migrations/                   Ordered database schema and business rules
+  functions/homehelp-push/       Web Push sender
+  templates/                    Auth email templates (hosted setup separate)
+  tests/                        Rollback-only database test scripts
+  proposals/                    Review-only SQL; not automatically deployed
+scripts/                        Static build, SEO, release verification and icons
+test/                           Unit, browser, load-smoke and production probes
+.github/workflows/              CI and availability/performance workflows
+vercel.json, sw.js              Deployment/security headers and cache lifecycle
+```
+
+## Local development
+
+Requirements: Node.js 22, npm, Python 3 for static serving; Playwright/Chromium only for browser tests.
+
+```bash
+git clone https://github.com/Neurolink-X/homehelp-os.git
+cd homehelp-os
+npm run check
+npm test
+npm run build
+node scripts/verify-release.mjs
+python3 -m http.server 8000 --directory dist
+```
+
+Open `http://localhost:8000/`. No npm application dependencies are needed for this build. The source API configuration points to the HomeHelp hosted backend, not an isolated local database. Do not create real records or run write tests against production simply because a local frontend is running. Use an isolated test project and reviewed configuration for authenticated development.
+
+For browser CI parity:
+
+```bash
+python -m pip install playwright==1.52.0
+python -m playwright install chromium
+python test/browser_smoke.py
+```
+
+See [operations runbook](docs/operations-runbook.md) for database, authentication, scheduler and release procedures.
+
+## Deployment and verification
+
+The Vercel build command is `npm run build`, output is `dist`, install command is `npm --version`. The static build uses the Node filesystem, generates SEO and a SHA-256 fingerprinted UI release, and publishes only approved runtime files. Tiny compatibility entry shims replace duplicate unversioned source trees. No SQL migrations, tests or private documents are included in the deployed website.
+
+GitHub Actions:
+- **Source validation:** syntax, unit tests, build and release checks.
+- **Browser and static burst verification:** browser fixtures and static HTTP burst smoke.
+- **Production availability monitor:** read-only scheduled checks twice hourly; schedule is configured, continuous availability is not guaranteed.
+- **Production read-only smoke and lab performance:** manually run after release; public browser/layout and lab timing measurements.
+
+PR #20 evidence: 26 unit tests, 77 browser tests and release verification passed. Vercel reported 106 deployed files, 1,083,348 uncompressed bytes, 28 indexable routes, and production commit `165fad8`. The release verifier enforces a 1,500,000-byte total public build budget. This is not per-page network transfer or an app-start metric. Full authenticated production E2E, real-device performance, transaction concurrency and independent availability evidence are separate gates.
+
+The shared service worker caches only build-known versioned UI paths, retains at most the current and one previous HomeHelp release cache at activation, and does not cache private API responses. Offline navigation displays a reconnect screen. Expense code loads only when needed; private operational modules are not preloaded on the public homepage.
+
+## Security and data
+
+- Authorization is enforced in SQL/RPC, not solely in the client. Customer data, KYC, worker earnings, dispatch records and payment references are restricted by role and ownership.
+- Private KYC documents are not stored in GitHub or the public service-image bucket. Do not publish raw IDs, full addresses, phone/email exports, payment references, signing keys, service-role credentials or SMTP credentials.
+- Hosted auth settings, email delivery, secret storage and operational data are independent of source control. Having every source file in GitHub does not mean the live database or its records are backed up there.
+- API reads have bounded retry and in-flight deduplication; uncertain writes require reconciliation rather than blind retry. Browser errors are sanitized; the local diagnostic buffer is bounded.
+- The expense ledger is intentionally device-local and independent of customer identity; shared devices and cleared browser storage require explicit care.
+- No paid third-party maps or payment API is integrated in the documented implementation. Hosting/provider quotas and future commercial costs still apply.
 
-## Not production-ready
-No active zones or real prices; no automatic dispatch, worker assignment, recurrence scheduler, payment, cancellation, rescheduling, ratings, KYC verification workflow, full admin controls, legal policies, or authenticated browser verification. No claimed arrival SLA or fabricated reviews. Admin role assignment must be server-controlled. All applied Supabase migrations are tracked in supabase/migrations. Do not connect other projects' DBs or modify their deployments.
+Public privacy/terms/cancellation text remains draft. Some existing customer-facing payment-policy statements still say collection is disabled even though manual collection code exists; reconcile these statements with actual configuration and approved policies before paid launch. Do not describe manual review as government-verified KYC or promise staffed emergency response.
 
-## P0 iteration
-Reference-led mobile layout, all twenty service detail routes, session cart, checkout, locality demand, professional slot/job workspace, admin approval/queue/support controls, super-admin rates/zones/audit, booking event timeline and cancellation/reschedule/stop-repeat commands. Cron is configured on the dedicated database. Payment collection and verified supply/pricing are not configured. Images remain provisional; no third-party image URLs. Full authenticated browser and concurrency validation still required. Role grants remain trusted server operations.
+## Operational readiness and roadmap
 
+**P0 before commercial bookings:** reactivate the dedicated database only with operator authorization; reconcile all applied migrations and cron; verify auth and real role access; recruit and approve genuine professionals; configure one staffed cluster; verify locality distance data and tariffs; test activation, order and payment lifecycle on production with authorized test accounts; finalize legal, refund, privacy and merchant policies.
 
-### Verification and launch gates
-Database role-impersonation transactional QA passed for approval, availability, booking pricing and ownership, outsider read/cancel denial, dispatch, worker status transitions, repeat generation, rescheduling, cancellation and event history. Fixtures rolled back; no enabled zones, live rates, bookings or test users remain. Cron job run history verified. Unassigned requests expire after 30 minutes; duration options are 30, 60, 90, 120 or 180 minutes. These are provisional operating rules, not customer-facing guarantees. Remaining: actual authenticated browser E2E, concurrency/load testing, skill-specific matching, payment and refund integration, verified launch supply/price configuration, complete legal policies and final photography.
+**P1 after a controlled pilot:** city-scoped staff authorization; atomic batch launch operations; stronger incident alerts and restore drills; real-device performance monitoring and delivery validation; structured worker agreements, leave and retention processes.
 
+**P2 only when business evidence justifies them:** subscription renewals and entitlements, automated collection/payout reconciliation, demand-based pricing with consent and limits, improved forecasting and multilingual coverage. These are proposals, not existing capabilities.
 
-## Operational hardening
-Verified service skills selected by administrators; dispatcher checks all requested skills, zone coverage, availability and overlapping work. Administrative write authorization reads the actual stored account role. Professional rejection releases unstarted assignments; slots with assigned jobs cannot be removed. Customer can stop future recurring visits and review a completed visit once. Payment gateway remains disabled. Draft privacy, service and cancellation pages require legal/operator approval; no fake prices or coverage. Transactional SQL tests passed (including wrong skill, two overlapping bookings, unauthorized role claims, review and rollback). Images and actual authenticated browser integration remain separate launch gates.
+The full [roadmap](docs/roadmap.md) includes acceptance criteria and dependencies. The [verification record](docs/verification.md) distinguishes current observations from historical tests and source-only evidence. The [operations runbook](docs/operations-runbook.md) explains when and where to operate each workflow.
 
+## Maintenance and support
 
-## PR: locality-specific service pricing
-Public references checked 2026-12-04: https://www.withpronto.com/services/ ; https://www.withpronto.com/frequently-asked-questions/ ; https://play.google.com/store/apps/details?id=com.company.pronto . Pronto documents 20 services, per-visit prices for task services, hourly packages (30/60/90/120/180 min), and live locality pricing. No authenticated competitor tariff was available. HomeHelp draft hourly examples (₹79/149/219/289/429) are independent illustrative operator inputs, not verified Pronto tariffs. No real price or coverage is automatically enabled. Fixed-task pricing uses one enabled duration/price per zone. Specialist jobs are booked separately; recurring jobs pause generation if price changes pending customer consent. Existing legacy hourly rates are no longer used by the proposed booking trigger. Apply migration only after PR review; populate verified tariffs before accepting requests. Gateway stays disabled.
+Keep this README a current-state document, not a chronological list of PR claims. Update the verification record on every release, move completed roadmap items only when supported by evidence, and keep migrations append-only. Earlier implementation history remains in Git, including the [README at the previous verified release](https://github.com/Neurolink-X/homehelp-os/blob/165fad83481bea36d133d21114cdf7d5f71e083f/README.md).
 
-Locality PIN selection is available on the homepage, service catalogue and detail pages; published rates appear before checkout. Customer price consent is required in the proposed database trigger. No production data is seeded.
-
-### Workspace and images
-Workspace RPC migration adds address ownership, customer preferences, manual KYC/practical training gates, basic assessment, recurring pause/resume/skip and compensation ledger. No identity-provider integration or payment settlement. Import original 20 WebP images into assets/services/<service-slug>.webp; existing artwork is retained as fallback until each original image loads. Native crop dimensions ~308×245, not enlarged on detail pages. Full-resolution standalone hero still required. Both pending migrations must be applied before the workspace can be used. No live records have been changed.
-
-All 20 individual original photographs and replacement professional portrait are now committed under assets/services/ and assets/professional.webp, respectively (355,684 bytes total). Service cards and detail pages use direct local paths, lazy card loading and native-size detail rendering. These are ~308×245 native crops, not full-resolution photography; no artificial upscaling or external hotlinks.
-
-## Applied database release — 2026-12-04
-PR #1 merged; pricing and workspace migrations applied to the dedicated HomeHelp project. Migration filenames match remote history. Transactional QA repeated against the applied schema; fixtures rolled back. All 20 service images plus portrait are present. No production tariffs, zones, worker compensation, or real professional approvals have been seeded. Gateway remains inactive. Browser checks use HTTP fixtures; real authenticated browser E2E and final legal approval are still required.
-
-Checkout now lets customers explicitly apply their saved address, booking mode and supported duration; an unavailable saved area cannot silently replace the current locality. Browser fixture covers this workflow.
-
-## Production release build
-`npm run build` generates an allowlisted `dist/` containing only public routes, static images/styles, runtime ES modules, manifest and service worker. Internal SQL migrations, CI, tests and README remain GitHub-only (the repository itself is public). CI verifies all 20 service routes and WebP signatures and enforces a 1.5 MB total uncompressed public build budget. Deployment still requires verified local coverage and operational prices before bookings can be accepted.
-
-## Enterprise operations PR
-Responsive sidebar and role-scoped modules, polled exact overview counts, paginated booking/CRM/incident/attendance/role/campaign/notice tables, internal CRM notes, audited incident resolution, manual attendance, recorded expenses and contribution estimate, supported catalogue editing with bundled image selection, verified-account admin role changes, IST peak pricing, in-app announcements, sanitized authenticated error events, 28-day demand report and baseline forecast/CSV. No external notification delivery, automated attendance, online payments, full arbitrary product/image upload, or infrastructure-wide monitoring. Coupons are one-time per customer (cancelled/expired requests release eligibility), with exact server-side quote validation; recurring visits are excluded. One active referral program supports personal invitation codes, first-booking attribution and reward recording on completed visit. Rewards are not paid or spendable yet. These remain separate launch gates. Transaction tests use rollback-only fixtures. Apply enterprise migration before releasing the matching frontend.
-
-### Pending workflow closure
-Admin-managed shifts now use the same overlap guard as professional-created shifts; removal refuses assigned visits, and dispatch excludes marked leave/absence. Finance includes qualified referral liabilities in estimated contribution and uses completed-event timestamps. Coupon redemption and referral qualification are integrated; no cash payout or gateway. Network error metadata is recorded without personal data. Remaining: new service route/image uploads, finer-grained permissions, external notifications, real production observability and authenticated live E2E.
-
-Mobile homepage uses compact locality selection, separate instant/scheduled entry cards, recurring visits, existing local service photography and truthful onboarding requirements. No competitor branding, fabricated ratings, guaranteed arrival times or unapproved pass pricing. Fixed a duplicated network exception handler detected by CI.
-
-Enterprise health now reads actual database and dispatch cron status, recent failed runs, overdue requests and sanitized browser errors. Forecast adds a seven-day weekday baseline using the last eight complete weeks. Full hosting/network monitoring, granular permissions, arbitrary image uploads and external notification delivery remain outstanding.
-
-### Dynamic catalog management
-Super-admin can create custom standalone services, edit listing details and publish/unpublish. Custom routes resolve via `/services/?service=custom-name`; checkout reads live active services. Original bundled photos remain in GitHub. Newly uploaded operational photos go to the dedicated Supabase Storage bucket (WebP, 256 KB, super-admin insert only, immutable keys). Dynamic services require configured locality tariffs, compensation and verified skills. Actual HTTP upload testing remains required.
-
-Financial reporting supports an inclusive custom IST date range up to 366 days, daily completed-visit revenue, earnings, expenses, referral obligations, estimated contribution and CSV export. Reports are accrual estimates, not tax or cash-settlement statements. Regression fixtures cover date bounds and unauthorized reads.
-
-Scoped employee access uses a distinct stored role with CRM, incidents, analytics and read-only financial permissions. Existing administrator/super-administrator privileges remain unchanged. Employees cannot invoke legacy admin mutations; access revocation checks the current stored role rather than a stale JWT. Re-login refreshes the menu after role changes. No unrestricted employee role grants.
-
-Responsive release: responsive layouts, interactive four-stage mobile booking guide with pause/reduced-motion handling, private operations links removed from the public footer, truthful coverage empty state, installable PWA with 192/512 PNG icons, same-session in-flight GET deduplication, and opt-in moderated testimonials. No fake reviews, prices or areas. Install button invokes the browser install dialog when available, otherwise provides browser-specific instructions. No native Play Store listing.
-
-Customer review comments remain private until the customer consents to anonymous publication and a super admin approves the exact comment. The publication RPC validates booking ownership and completed status; the public table contains no customer name, email, address or user ID. Customers may withdraw publication consent. No testimonials are seeded.
-
-Private workspace links are available from the signed-in account only. Customer publication consent and withdrawal are accessible from completed bookings. Browser regression includes static service detail routes at 320, 390, 768, 1024 and 1440 CSS pixels, plus super-admin tab widths. Production build injects the backend preconnect hint on all HTML pages.
-
-### Migration ledger synchronization
-Migration filenames match the actual Supabase-applied versions, including enterprise controls (20261204180348) and moderated testimonials (20261204213811). The checked-in SQL is exported from the applied migration ledger. Do not replay these already-applied migrations on production. No schema or user data changes are required for this reconciliation.
-
-### Live read-only release verification
-Run the `Production read-only smoke and lab performance` workflow manually after release. It also runs when its test files change in a PR. Fresh Chromium contexts at 390px and 1440px exercise the actual deployed public homepage, services, city coverage, booking and how-it-works routes without API mocks or data writes. It checks layout overflow, browser exceptions, failing public backend HTTP responses, hidden public staff links and the booking walkthrough. Logs report navigation timing, observed FCP/LCP, layout-shift sum and same-origin transferred bytes. These are short unthrottled lab observations, not Lighthouse scores, INP or field Core Web Vitals. No paid service or separate deployment is required.
-
-### Versioned UI delivery
-Production HTML uses a single SHA-256 fingerprinted CSS/ES module directory for every route, not legacy unversioned CSS/JS URLs. The PWA no longer intercepts legacy styles/scripts and removes old homehelp-static caches; immutable versioned assets can be cached safely. Browser tests run against dist and assert computed styles, mobile phone order, guide steps, install controls and stale stylesheet avoidance, in addition to route and role coverage. Offline navigation shows an explicit reconnect screen rather than old HTML with mixed assets.
-
-### JavaScript loading budget
-Public pages no longer eagerly load enterprise/workforce modules. Authenticated dashboards load their own code on demand; announcements and referrals are separated into a small customer module. Service worker install precaches only the offline page and stylesheet, not unused JavaScript; versioned scripts cache when requested. Native ES modules, CSS layouts/animation and HTML controls are retained without adding a framework. Browser tests assert that public routes never request the staff or private customer modules.
-
-### Approved photographic hero
-The approved generated professional portrait is stored locally as a 640×800 AVIF (13,537 bytes), with the previous bundled WebP as a compatibility fallback. Responsive CSS displays a large portrait in both desktop and narrow mobile/PWA layouts; the homepage preloads only the selected modern photo. Booking actions and locality checks remain unchanged. Added browser checks for actual portrait decoding/dimensions and active service-worker cleanup/offline behavior.
-
-After merge and deployment, manually dispatch the production smoke workflow with `require_versioned_ui=true` (default) to verify the live domain actually serves the versioned stylesheet/module graph, approved portrait, styled phone walkthrough, and no eagerly loaded private dashboard modules. Pull-request checks against an already-live older deployment do not prove the new release is live.
-
-### Allocation and resilience (proposed PR #9)
-GPS-free base-PIN ranking with manually verified locality distances, worker response/timeout/reassignment and private allocation history. Same PIN is a locality category, not measured physical distance. Recovery isolates individual failed allocation/timeout updates, records SQLSTATE only, retries with 1–15 minute bounded backoff and allows authorized staff to queue the next cron retry. All qualification, availability, pay, coverage and concurrency checks remain in effect. Public and customer errors use allowlisted messages; GET retries once on transient failure (not 429); writes are not blindly retried; checkout reconciles by customer and request key; transient auth refresh failure preserves session. Sanitized authenticated diagnostic events are buffered in memory up to ten and retried on focus/reconnect; no guaranteed delivery during a total outage. Customer timeline hides internal worker-decline/timeout event labels. Rollback-only SQL regression covers a forced allocation failure, unrelated successful booking, backoff, unauthorized retry and successful recovery. Production migration, timeout/load testing and authenticated live E2E remain release gates. No external monitoring or automatic code repair is claimed.
-
-
-### Authentication and production release gate
-The public customer/professional account uses email/password with a minimum 8-character new password (client; production Auth policy separately configured) and manual email verification fallback. Staff use a verified account with separately granted roles; never accept a privileged role from signup metadata. Current identity is refreshed before staff access. Recovery verifies an OTP/token hash, updates the password and attempts global sign-out. No password, token, or raw backend error is stored in telemetry.
-
-Hosted Supabase configuration is a distinct release step: set Site URL to https://homehelp-os.vercel.app (no trailing slash), allow only the exact production /account/?auth=verify, /account/?auth=reset and /account/?auth=invite redirect URLs, enable email confirmations, and configure the three templates in supabase/templates. Set server-side minimum password length to 12 and an appropriate OTP expiry and rate limit. A verified custom SMTP sender is required for public email delivery; default SMTP is unsuitable. Do not insert SMTP credentials or management tokens into GitHub. Verify delivery to controlled external test inboxes and test actual customer registration, duplicate signup, invalid/expired token, resend, reset, old password rejection, worker approval, revoked staff access and both admin roles. Staff MFA and CAPTCHA require a separately configured, tested enforcement flow; never claim them enabled based only on UI.
-
-### Audit follow-up
-Production advisor identified 17 missing FK indexes and 3 multiple permissive SELECT policies. The proposed dispatch migration adds covering indexes and preserves the same access predicates with one authenticated read policy per affected table. Private tables with RLS but no direct client policies are intentional deny-by-default; unused indexes are retained until real workload metrics justify removing them. Rollback SQL verifies the updated migration, dispatch recovery, accepted assignment retention and instant timeout reassignment. Actual concurrent load, scheduled timeout, email delivery and live authenticated tests remain required. Before release, apply the reviewed migration only to the dedicated HomeHelp database, reconcile the migration ledger, review GitHub checks and deploy a matching frontend. Do not enable a locality, publish tariffs, seed staff credentials or approve workers without verified operator inputs.
-
-
-### Preventive reliability audit
-- Dispatch batch selection rotates previously scanned unfilled requests; a transaction-level advisory lock prevents parallel dispatcher invocations, and eligibility is rechecked after worker selection. Unanswered offers are rechecked under booking lock. Acknowledgement is attached to the current attempt and is required before marking travel for new allocations (legacy assignments are retained).
-- Customer booking history is restricted by RLS and actor identifiers are not granted to browser clients; administrators retain the private allocation history and operational recovery queue. This changes the timeline REST contract: select named public columns rather than select=*.
-- Session generation guards prevent a late refresh from restoring a signed-out session or overwriting a replacement session; storage write failures no longer break the API session in memory.
-- Rollback tests cover 102 requests (101 without supply and one eligible), failed request isolation, instant timeout, customer role privacy, and mandatory acknowledgement. These are deterministic database regression scenarios, not a production concurrency or throughput benchmark.
-
-### Incident response and release checklist
-| Incident | Immediate mitigation | Verification |
-| --- | --- | --- |
-| Scheduler stops | Check existing cron job and last-run status in Platform errors; restore the reviewed job, not a duplicate | Inspect next successful run and aged bookings |
-| Allocation backlog | Inspect recovery queue, qualified workers, published shifts and compensation; retry eligible failures | Confirm assignment, acceptance and no duplicate bookings |
-| Database/API outage | Preserve safe static browsing; block unverified prices and booking writes; do not replay ambiguous writes | Reconcile by customer/request key and check data consistency |
-| Email outage | Check verified sender, redirect allowlist and auth rate limits; preserve account verification | Test confirmation and recovery with controlled inboxes |
-| Release regression | Roll back frontend to a known compatible deployment; review migration compatibility before any DB rollback | Repeat browser smoke and authenticated role tests |
-| Data loss | Use authorized backups/PITR if available; restore to isolated environment first | Verify counts, integrity, authorization and application workflows |
-| Security incident | Restrict affected access, revoke sessions/keys where authorized, preserve sanitized audit evidence | Verify access denial and rotate affected credentials |
-
-Before production release: verify latest CI, apply migration to HomeHelp only, confirm migration ledger, deploy compatible UI, check scheduler health, actual SMTP, approved local supply and pricing, real role access, concurrent load, and backup restoration. Do not claim an SLA or automatic infrastructure repair from local regression tests. MFA, CAPTCHA, independent monitoring, backup retention and real supply require separate provider/operator setup.
-
-
-### Locality launch pricing (2026-12-05)
-18 planned cities, 784 mapped district-level PINs and 18,816 disabled draft tariff rows (20 services per PIN, five hourly durations). District-level mapping includes some outlying areas; individual locality coverage requires operational verification before activation. HomeHelp planning prices, not exact competitor quotes. Public estimates never authorize booking; active zone tariffs override them. No existing rate is overwritten. Before enabling a zone, validate local workforce availability, worker compensation, travel, taxes and unit economics. Sources: https://www.withpronto.com/frequently-asked-questions/ ; https://economictimes.indiatimes.com/tech/technology/instant-househelp-startups-burn-16-17-million-in-june-as-battle-for-customers-intensifies/articleshow/132288490.cms (July 10 2026 packs ₹25/30 min, ₹49/hour); https://timesofindia.indiatimes.com/business/india-business/pronto-raises-25-million-as-daily-bookings-climb-18x-in-seven-months/articleshow/128986194.cms (March 3 2026 normal rates ₹200–300/hour); https://www.snabbit.com/house-help (from ₹99/hour). Estimates remain separate from promotional discounts.
-
-Postal lookup is a bundled local snapshot, not a paid or live external API. Noida and Greater Noida share the Gautam Buddha Nagar estimate tier. An overlapping PIN with multiple target district groups is excluded from automatic mapping; manual city estimate remains available. Unknown PINs never activate bookings. Exact PIN search is available in the rate dashboard. See `docs/postal-data-source.md`.
-
-### Assisted service requests and support
-Public support channels: +91 9889305803 and neurolinkx1@gmail.com. Guests can call/email without an account. Signed-in users can submit a structured assisted visit inquiry via the existing authenticated `support_tickets` API; it records service, timing preference, city, PIN, callback consent and contact number, without creating a confirmed booking or collecting payment. The existing admin support queue handles inquiries and customers can view their own ticket history. Manual support staffing, response and actual booking confirmation are operational responsibilities. Workers are assigned only after approved KYC/training/skills, matching zone/shift, attendance and compensation checks; no GPS/acceptance or guaranteed arrival is implied.
-
-### Voluntary allocation workflow
-Pronto's partner terms section 3.1 confirms the worker's right to accept/refuse work (https://partner.withpronto.com/tnc/). HomeHelp uses its own 120-second offer window, one pending offer per worker and booking, minute-based dispatch and 15-second foreground worker refresh. Customer remains requested until acceptance; worker sees locality, tasks, duration and expected earnings, not exact address before acceptance. Reject/timeout skips that worker for that request/time, and release of an accepted unstarted visit returns it to the queue. No penalty is applied for declining. Eligibility, pay and conflict checks are repeated on acceptance; operations can inspect offer history. GPS, route ETA, background push and SMS/WhatsApp delivery remain unconfigured; configured locality-distance ranking is preserved, but no GPS or guaranteed arrival. Existing previously assigned bookings are preserved. The integrated dispatcher retains PR #9 queue rotation, recovery backoff, locking, qualification rules and acceptance audit. The former assignment-only regression fixture applies to the prior migration; the current offer lifecycle is exercised by supabase/tests/worker_offer_transaction.sql.
-
-### Technical search visibility
-Build-time HTML supplies unique titles, descriptions, canonical URLs, social metadata, truthful Organization/WebSite/Service/BreadcrumbList JSON-LD and useful static content on 28 public routes (including 20 service detail pages). robots.txt and sitemap.xml are generated from the same route registry. Account, worker/admin workspaces, booking/cart and unapproved policy drafts are noindex; authorization remains independent of indexing. Offline page is noindex. No fake reviews, live-area claims, Product/Offer markup or mass PIN-code doorway pages. Search Console ownership, sitemap submission, URL Inspection and actual index coverage must be verified on the production domain. The canonical origin is the existing Vercel production domain; update it when adopting a custom domain.
-
-### Foreground visit updates
-Customer account displays current booking confirmation/visit progress and refreshes status every 20 seconds while visible. Professional offer panel announces new offers in-app. No background push, external message delivery or live GPS claim is made. These changes retain the existing authorization and booking history; customers can use manual Refresh or contact support if network access fails.
-
-
-### Checkout and location-first customer experience
-City estimates require explicit city selection or a user-entered PIN. No default city or assumed location. Checkout keeps service, schedule and address in memory during inline sign-in. Disabled booking actions have a visible reason and a relevant next action: check PIN, retry pricing, choose time, authenticate, enter address or request assisted service. An inactive or unknown locality can submit a support inquiry after login; it cannot create a normal booking or use a draft rate. Actual booking prices continue to use published zone tariffs and server-side validation. Full addresses are not included in assistance URLs. Phone and email use direct contact links. The interactive app walkthrough is illustrative, not an actual live booking; testimonials are published only from the moderated completed-visit feed. Reference for location-first pricing: https://www.withpronto.com/frequently-asked-questions/ .
-
-
-### Previous published-price-only customer experience (superseded by guest estimate guide below)
-Customer-facing cards, detail pages, cities, cart, checkout and static SEO no longer display planning estimates or internal PIN counts. Only a verified active locality and its enabled tariffs expose numeric prices; the full address and final server-side booking checks still apply. No location assumption, no automatic coverage activation. An unavailable PIN has a service inquiry path. The homepage shows genuine approved reviews with real ratings or a neutral feedback invitation; the completed-visit rating dialog submits 1–5 stars with optional feedback and explicit opt-in for moderated anonymous publication. No synthetic public ratings. Reference: https://www.withpronto.com/frequently-asked-questions/ and https://play.google.com/store/apps/details?id=com.company.pronto . Native authenticated competitor checkout was not directly tested.
-
-
-### Service availability lifecycle and media
-The shared PIN checker clears stale prices when the user changes location, checks enabled zones and active service-specific tariffs, and uses one locality message. Unpriced cards omit repeated pricing prompts. Unavailable details and cart visits route to a service inquiry with the selected service, PIN, duration and applicable task/time context; they do not create a booking. Checkout continues to use server-side pricing and booking validation. Local image fallback handles failed custom photos; detail photos retain their native size and proportions. Existing built-in WebP assets are approximately 307–308 × 245 pixels (sampled); genuinely sharper high-density imagery requires higher-resolution source photographs, not enlargement. Regression coverage includes all 20 built-in service routes, service-specific unavailable pricing and narrow-screen action placement.
-
-
-### Callback-first support
-Callback requests cover booking/rescheduling, service availability, existing visits, payments/refunds, accounts, technical issues, complaints and professional support. The form preserves entered details during in-page authentication; email remains available to guests, including a customer-initiated prefilled email option after consent. Authenticated callback requests use the existing private support-ticket workflow with preferred time (IST), receipt reference and customer tracking. Operations lists prioritize open callback tickets within the retrieved queue, then oldest open tickets. A potentially successful timed-out write is checked against its unique subject before displaying a receipt, rather than blindly retried. No anonymous database writes, automatic telephone integration, guaranteed response time or new database migration. Staff still need to review requests and make calls. No full server-enforced callback idempotency or automated SLA escalation is provided in this change.
-
-
-### Location accessibility and unlisted-city handling
-Native 46–48px city controls use 16px text, sorted options and an Other city / town input. Explicit user-entered names are distinguished from PIN-derived suggestions; changing PIN invalidates old inferred location and rates. A confirmed enabled zone is authoritative. Checkout performs a PIN-scoped lookup when its initial zone list does not contain the requested PIN, with stale-response protection. Any syntactically valid Indian PIN and a town name can register demand or request assistance, without implying geographic verification or active coverage. Area requests retain details during inline sign-in, have a customer history and reconcile duplicate requests using the existing unique(user_id,pincode) constraint. Admin demand is grouped by PIN in the recent 100-request sample; global demand reporting and automated customer launch notifications are not implemented. No coverage was activated or database schema changed. Actual customer feedback, service fulfillment, production-scale concurrency and live response times still require operational verification.
-
-
-### Guest pricing and account UX (current)
-The 32-city HomeHelp planning guide is visible after selecting a city, before sign-in. Public estimates are explicitly labelled, do not activate any coverage or tariff, never enter booking validation, and are replaced by enabled PIN-specific tariffs where available. Unknown manually entered cities use a provisional tier-0 guide only; a custom service without a known rate requires a quote. Prices are HomeHelp proposals, not verified Pronto city-by-city quotes. Reference: Pronto FAQ (https://www.withpronto.com/frequently-asked-questions/) confirms address-based live pricing; India Today 7 Nov 2026 reports a ₹129 hourly starting price in its limited festive-period observations, not a general tariff. City-specific example PINs are placeholders, never auto-filled, and the checked PIN controls confirmed rates. Registration/reset client minimum is 8 characters (maximum 72 UTF-8 bytes); longer unique passwords recommended. Production Supabase Auth password policy is independently configured and was not changed by this frontend update. Sign-in and sign-up show only contextual actions; recovery links are disclosed when needed. No database migration or activation of service areas.
-
-
-### Location-first booking entry
-Homepage booking shortcuts now focus the PIN checker until a locality has an enabled zone and at least one published tariff. Service and cart actions additionally require their own applicable live price; city estimates remain informational and cannot authorize a booking. Unsupported PINs show a clear serviceability status and an area-interest link alongside assistance. Direct checkout places locality first and retains its existing server-side booking/price checks. GPS/address reverse geocoding is not integrated; customers can enter a PIN without sharing device location. No service areas were activated.
-
-
-### Installed PWA customer experience
-The standalone display mode activates a dedicated responsive customer shell, location shortcut, compact hero and service catalogue, bottom navigation, price-gated quick add, cart count, duration choices, visit-mode selection and service scope at checkout. Ordinary browser sessions retain web navigation. Staff routes retain their dashboard layout. Only enabled PIN-specific tariffs authorize quick add and booking progression; estimates do not. Unserviceable areas retain the demand/inquiry path. The provided Pronto screenshots demonstrate promotional prices, reference ratings, wallet navigation and a terms-change prompt; HomeHelp does not copy unverified promotional rates, competitor review counts or introduce an unfunded wallet. Published legal terms and auditable consent are required before enabling a terms-update acceptance prompt. Standalone behavior is covered in simulated browser tests; actual installed Android/iOS visual verification remains separate.
-
-
-### Remembered area and booking safety
-Installed customer sessions can explicitly remember only the city and six-digit PIN on the current device. This is a convenience hint, not a saved address or authorization: on a new session, enabled zone and tariff data must be checked again. Unchecking or editing the remembered location removes the previous hint. Changing a selected checkout area clears the old address and saved-address selection; selecting a saved address explicitly reapplies that address after its zone. Booking retry keys are scoped to the signed-in account. No GPS reverse-geocoding service is configured, and the current zone schema has no geographic boundary or coordinate information, so automatic GPS/PIN inference is intentionally not simulated. No database migration.
-
-
-### Verified service ratings
-Service-level aggregate ratings and counts are computed only from consented, moderated public testimonials. The additive database migration associates a testimonial with the service on its completed booking, not a client-supplied service. A security-invoker aggregate view is read-only for public roles. Homepage, catalogue, installed app and service detail pages display actual published ratings; zero-review services omit rating badges. Individual service pages filter published reviews by service. Private or unapproved feedback is excluded; withdrawing publication removes the public row and its contribution to the aggregate. HomeHelp production currently contains no bookings or reviews. Database migration applied and read/write privileges verified; actual production review submission and moderation are not yet tested with real users. Browser fixtures are synthetic and not persisted to production.
-
-### City launch control centre (proposed release)
-Super administrators have a dedicated City Launch Manager with paginated configured zones, city/PIN selection, batch tariff and compensation operations, readiness inspection, and explicit activation/deactivation. Existing role-checked RPCs are reused. Draft writes refuse to overwrite a published price when the preflight observes one. Batch writes are deliberately sequential, not atomic; uncertain outcomes must be reconciled before retrying. The readiness screen checks published prices, pay rules, approved KYC/training, verified service skills, and upcoming slots for each priced service/duration. It is a planning check, not a transactional server-side activation invariant; attendance, simultaneous capacity, and exact availability remain dispatch-time checks. The current server accepts shifts only for enabled localities; pre-launch staffing requires a backend upgrade. No zones, prices, or compensation are activated by installation or by this PR.
-The public locality selector supplements its offline inquiry-city suggestions with enabled database cities. City-specific guide estimates are still static and never authorize bookings. New active custom services appear in the launch workspace from the admin service API. Refresh the existing worker approval workspace after editing a service. Operational health warnings refresh while the tab is open.
-Remaining launch gates: atomic server-side bulk operations and activation checks, fully database-managed inquiry cities and draft estimate policy, server-enforced city-scoped staff authorization across every API and table, recurring paid membership/subscription billing and entitlement enforcement, configurable demand-based quote rules with price consent and limits, independent always-on production monitoring/alerts, and real authenticated production testing. These are not delivered merely by the city launch UI.
-
-### Super Admin operations upgrade (PR #17)
-The Super Admin workspace adds a recurring-visit desk (daily/weekly plans, generated occurrences, explicit audited stop action) and a private feedback desk (rating filter and incident follow-up). Testimonials moderation offers publication only for consented 4–5 star reviews after manual positive-content and privacy checks; the server-side review eligibility rule is a separate migration requirement. The existing service-rating aggregate is not a selected-testimonial score. Paid memberships, renewal billing and entitlement enforcement are not included.
-City Launch Manager can inspect selected PIN-specific tariffs and compensation, publish or draft verified tariffs, and explicitly disable existing rates or compensation without inventing missing records. These operations continue to use the current authorized APIs sequentially, with per-PIN outcome reporting. The shift form offers only enabled localities because the current server rejects disabled-zone shifts. This leaves a pre-launch staffing dependency for newly disabled localities.
-The review-only SQL in `supabase/proposals/launch_control.sql` is not a deployed migration. It prepares an atomic batch RPC, an activation-time readiness check and a Super Admin pre-launch shift action. Validate it in an isolated database, add rollback/authorization/concurrency tests, generate a migration, and wire the UI to it before release. The old zone RPC must also be guarded before claiming an unavoidable server-side activation gate. No production schema or records have been changed by this PR. City-scoped staff permissions and fully dynamic customer estimate management remain separate work.
-
-### Partner onboarding and recruitment (PR review)
-Separate installable HomeHelp Partner identity at /worker/ with a dedicated manifest, common authentication, existing worker offers and scheduling, progress status and self-registration without duplicate application forms. Recruiter invitations are created/revoked by admins and claimed only by the intended verified email; no password delegation, automatic email sending or phone verification. Migration must be reviewed and deployed before enabling invited registration. Self-registration stays on the established API. No approval gates bypassed. Remaining: secure private document workflow, versioned partner agreements, phone OTP provider, pre-launch shifts, suspension lifecycle, payment ledger/settlement, hubs and scoped permissions, push/SOS and actual authenticated production E2E. No live worker records or financial transactions created.
-
-### Lean professional operations extension
-Professional recruitment landing and grouped English/Hindi FAQs use the existing local HomeHelp portrait. No earnings guarantee or compulsory paid classroom programme. Existing training flags remain as safety assessment and documented practical review gates (no bypass). Optional shift-duration shortcuts, direct emergency and support calls, idempotent safety reporting to the existing incident queue, searchable workforce directory, authorized reopening with verification reset, and admin-only prelaunch shifts are added. Prelaunch shifts never enable coverage and the existing overlap trigger remains active. Both new migrations require deployment and transactional/live tests; no claim of staffed emergency response. Translation is limited to the recruitment landing and FAQs, not every dashboard screen. Payments, private document storage, suspension, agreements, leave, hubs, notifications and real-world launch readiness remain separate.
-
-### Booking and locality synchronization
-New booking-sync RPC returns customer-owned booking status and PIN, worker-owned accepted visit details and work-base preference, and staff-only allocation counts and recent offers. Worker release remains restricted to assigned unstarted visits; expired/ineligible offers are withdrawn by the existing scheduler. Declines are idempotent and reset queue scan priority. Dashboard polling preserves existing functionality when the new API is unavailable. Location is an explicitly chosen PIN, not GPS. No actual payment, location tracking, guaranteed service coverage or background delivery is introduced. Apply migration only after review and validate with real authenticated testing.
-
-### Order control, customer directory and hubs
-Staff can review unassigned requests as accepted for allocation, waiting (blocks dispatch and withdraws pending offers), or declined (cancels request). Default automatic allocation remains enabled; professional acceptance is separate. New customer directory exposes registered email/phone when present, joined date, verification state, saved addresses and recent visits to authorized administrators. Hub records are optional, capacity-checked and do not activate coverage or override worker eligibility. Performance is based on completed bookings and actual reviews, with optional one-per-completed-booking manual incentive records; no money transfer. New SQL migration requires database validation and deployment. Existing CRM, worker approvals and booking desk are retained.
-
-### Staff-assisted orders and private contact information
-HomeHelp acceptance appears immediately as Order accepted, with staffing pending until a worker is confirmed. Super Admin can confirm an eligible worker after recording real consent, and record valid visit transitions or release an unstarted visit on their behalf. No simulated worker consent, pay overrides or forced assignment. Staff actions use the actual actor and retain an audit trail. Private self-entered contact profiles support customer/professional directories without exposing contact records publicly; unprovided fields stay empty. Staff and worker navigation grouped by purpose; completed visits omit the customer address from worker display. Existing direct booking RLS and all database transactional tests still need deployment verification. Pronto's public app listing is a workflow reference, not authenticated internal screen access.
-
-### Subpage audit and navigation quality
-Dashboard sections now support permission-filtered URL links, refresh persistence and browser Back/Forward. Mobile operations menu expands into a grouped searchable layout. Async CRM and shift editors discard stale navigation results. Partner section links have active focus styling and preserve the current section on refresh. Service search accepts safe query/category links, displays result counts and recovers from empty search; detail recommendations prefer related active services. Public FAQ and static SEO reflect staff-assisted acceptance accurately. Scheduled production health covers all checked-in service detail routes and the Partner manifest. Browser regression coverage added; production deployment and database tests are still required.
-
-### Secure partner operations
-Private KYC bucket restricted to applicant-owned files and super administrators; pending applicants can upload JPG/PNG up to 5 MB; per-document reviews are separate from identity approval. Suspensions block legacy approval paths, withdraw unstarted assignments, and require a fresh onboarding review for reinstatement. Active visits must first be resolved. Manual bank-transfer reconciliation records one settlement per completed visit, including any recorded incentive, with a unique transfer reference; no payment initiation. Durable worker notifications are recorded server-side for offers, onboarding, document review and payments; background Web Push delivery is not enabled. No paid API introduced. Production browser authentication and document transfer still require an authorized test account.
-
-### Native Web Push (opt-in)
-A browser device may subscribe only after explicit permission. Supported push endpoints are FCM, Mozilla and Apple; the service worker opens Partner, never exposes customer details. Private queue with bounded retries and expired-offer discard, vault-held signing credentials and a secret-authenticated edge sender. The scheduler makes no edge calls when initialized and idle. Deploy the edge function and migrate before enabling; browser/OS delivery must still be tested on real devices. Free-tier quotas apply; no paid push provider is integrated.
-
-### Locality, approval and optional customer collection
-Registered city enforced for new offers and assignments, worker travel limit capped at 5 km. Mapped cross-PIN routes require a configured measured distance at or below the worker limit; same-PIN declared shifts do not establish actual GPS distance. Pending applications load only onboarding data, auto-refresh review status, and authorized admin or super admin can review private uploaded images. Existing manual identity verification remains possible when no photo submitted. Customer QR/UPI collection only after completion; recipient configuration is private and independently set in the database, customer submits reference, staff verify actual bank receipt or record actual cash. No payment gateway or automated payment claim. Professional payouts remain a separate ledger.
-
-A verified work-base PIN is required for every new automatic or assisted assignment. Missing base or missing cross-PIN distance fails closed. Existing completed and active visits are not rewritten.
-
-### Prelaunch and missed offers
-Super Admin can prepare approved worker base PINs before coverage activation. Server-side activation requires published tariffs, compensation, approved same-city workers with base and matching shifts. Staff-assisted assignment can recover expired (not explicitly declined) offers after actual worker consent; normal eligibility and locality remain mandatory. Admin order search includes contact/address, worker details and payment status. Assisted inquiries retain a separate unconfirmed status and appear alongside bookings. No fake supply or unverified distances are seeded.
-
-### Local monthly expense tracker
-Customer menu and existing footer link to `/expenses/`. No account, backend API or database is used by the tracker. Integer-paise amounts, monthly budgets, category breakdown, edit/delete, CSV export, device-only persistence, 600-entry / 64 KiB serialized cap and 24 budget limit. Limits reject writes rather than deleting history. Browser data deletion can remove all records; export before clearing. The route is noindex and lazy-loaded. Existing header keeps only city/PIN, with Account in the menu. Footer layout preserved with four additional links. The service worker caches only build-known immutable UI paths, not arbitrary URLs; existing two-release retention retained. No performance result is claimed until CI and real-device measurement.
-
-Build optimization: publish the immutable module graph once; retain tiny legacy app/CSS entry shims for compatibility. No change to the 1.5 MB release size budget. A compact household-tool promotion sits below home use cases, not in the hero or footer. Existing service-area display and service coverage logic unchanged.
+For customer/professional support use [the support page](https://homehelp-os.vercel.app/support/). For engineering changes use a reviewed pull request and the existing GitHub workflows. No repository-wide software license file was present in the audited tree; public repository access does not establish an open-source redistribution license. Postal-source attribution is maintained separately.
