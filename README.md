@@ -96,3 +96,6 @@ Pronto's partner terms section 3.1 confirms the worker's right to accept/refuse 
 
 ### Technical search visibility
 Build-time HTML supplies unique titles, descriptions, canonical URLs, social metadata, truthful Organization/WebSite/Service/BreadcrumbList JSON-LD and useful static content on 28 public routes (including 20 service detail pages). robots.txt and sitemap.xml are generated from the same route registry. Account, worker/admin workspaces, booking/cart and unapproved policy drafts are noindex; authorization remains independent of indexing. Offline page is noindex. No fake reviews, live-area claims, Product/Offer markup or mass PIN-code doorway pages. Search Console ownership, sitemap submission, URL Inspection and actual index coverage must be verified on the production domain. The canonical origin is the existing Vercel production domain; update it when adopting a custom domain.
+
+### Foreground visit updates
+Customer account displays current booking confirmation/visit progress and refreshes status every 20 seconds while visible. Professional offer panel announces new offers in-app. No background push, external message delivery or live GPS claim is made. These changes retain the existing authorization and booking history; customers can use manual Refresh or contact support if network access fails.

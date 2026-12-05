@@ -62,3 +62,5 @@ html{scrollbar-gutter:stable}body{overflow-wrap:anywhere}.wrap{width:min(1440px,
 #worker-offers{margin-bottom:14px;background:#f2faf4}#worker-offers .actions{display:flex;flex-wrap:wrap;gap:8px}#worker-offers .actions button{min-height:44px}#worker-offers .section-head{display:flex;align-items:center;justify-content:space-between;gap:8px}#worker-offers h2{font-size:20px;margin:0}
 
 .seo-nav{display:flex;flex-wrap:wrap;gap:16px;padding:16px 0}.seo-content{padding-top:20px}.seo-content h1{font-size:clamp(26px,5vw,42px)}.seo-services{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(180px,100%),1fr));gap:8px;padding-left:20px}.seo-rates{width:100%;border-collapse:collapse}.seo-rates td,.seo-rates th{padding:10px;text-align:left;border-bottom:1px solid #d9e7df}.seo-content a{text-decoration:underline}
+
+.live-visit{display:block;padding:10px 0;border-bottom:1px solid #dce8df}.live-visit small{display:block;margin-top:4px;color:#486557}#live-booking-status .section-head{display:flex;align-items:center;justify-content:space-between;gap:8px}#live-booking-status h2{font-size:20px;margin:0}

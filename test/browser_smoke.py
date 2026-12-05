@@ -397,6 +397,17 @@ class Smoke(unittest.TestCase):
             page.goto(self.url+route)
             self.assertIn("noindex",page.locator('meta[name="robots"]').get_attribute("content"))
 
+    def test_customer_live_visit_confirmation(self):
+        page,state=self.setup_page("customer",390)
+        state["bookings"].append({"id":"b-live","service_slug":"hourly-help","status":"requested","starts_at":"2027-01-01T10:00:00Z","total_paise":12000,"mode":"scheduled"})
+        page.goto(self.url+"/account/")
+        panel=page.locator("#live-booking-status")
+        panel.get_by_text("confirmation pending",exact=False).wait_for()
+        state["bookings"][0]["status"]="assigned"
+        panel.get_by_role("button",name="Refresh").click()
+        panel.get_by_text("Professional accepted",exact=False).wait_for()
+        self.assertEqual(page.locator("#bookings .record").count(),1)
+
     def test_worker_voluntary_offer(self):
         page,state=self.setup_page("professional",320)
         page.goto(self.url+"/worker/")
