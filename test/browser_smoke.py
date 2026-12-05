@@ -465,6 +465,7 @@ class Smoke(unittest.TestCase):
             self.assertIn("service="+link.rstrip("/").split("/")[-1],href)
             self.assertIn("pin=208027",href)
             self.assertTrue(page.evaluate("document.documentElement.scrollWidth<=innerWidth+1"),link)
+            page.locator(".detail-media img").evaluate("(el)=>el.decode()")
             self.assertTrue(page.locator(".detail-media img").evaluate("(el)=>el.clientWidth<=el.naturalWidth && el.clientWidth>0"),link)
         page.goto(self.url+"/services/fridge/")
         page.locator("#detail-assist").click()
