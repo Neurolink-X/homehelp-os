@@ -74,11 +74,11 @@ async function request(path,opts={},token){
 }
 // Production redirect is fixed; never accept a user-supplied destination.
 export const AUTH_SITE='https://homehelp-os.vercel.app/account/';
-export const validNewPassword=value=>typeof value==='string'&&value.length>=12&&new TextEncoder().encode(value).length<=72;
+export const validNewPassword=value=>typeof value==='string'&&value.length>=8&&new TextEncoder().encode(value).length<=72;
 const emailAddress=value=>String(value||'').trim().toLowerCase();
 export async function auth(email,password,signup=false){
  email=emailAddress(email);
- if(signup&&!validNewPassword(password))throw Error('Choose a password of at least 12 characters (maximum 72 bytes).');
+ if(signup&&!validNewPassword(password))throw Error('Choose a password of at least 8 characters (maximum 72 bytes).');
  const path=signup?'signup?redirect_to='+encodeURIComponent(AUTH_SITE+'?auth=verify'):'token?grant_type=password';
  let data;
  try{data=await request('/auth/v1/'+path,{method:'POST',body:JSON.stringify({email,password})});}
@@ -103,7 +103,7 @@ export async function finishVerification(sessionData){
  await request('/auth/v1/logout?scope=local',{method:'POST'},sessionData.access_token).catch(()=>{});
 }
 export async function setRecoveredPassword(verified,password){
- if(!validNewPassword(password))throw Error('Choose a password of at least 12 characters (maximum 72 bytes).');
+ if(!validNewPassword(password))throw Error('Choose a password of at least 8 characters (maximum 72 bytes).');
  await request('/auth/v1/user',{method:'PUT',body:JSON.stringify({password})},verified.access_token);
  try{await request('/auth/v1/logout?scope=global',{method:'POST'},verified.access_token);}catch{replaceSession(null);return {revoked:false};}
  replaceSession(null);return {revoked:true};
@@ -147,7 +147,7 @@ function dedupRead(table,query,access){
 }
 export async function read(table,query='select=*'){return dedupRead(table,query,await token());}
 // Public browsing never waits for private account refresh. Database RLS still governs all rows.
-const publicTables=new Set(['services','zones','service_prices','peak_prices','public_testimonials']);
+const publicTables=new Set(['services','zones','service_prices','peak_prices','public_testimonials','public_service_ratings']);
 export function readPublic(table,query='select=*'){
  if(!publicTables.has(table))return Promise.reject(Error('Public read not permitted.'));
  return dedupRead(table,query,KEY);
