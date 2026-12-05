@@ -1,0 +1,40 @@
+-- Run only against a disposable/staging database with proposed migration applied.
+BEGIN;
+do $test$
+declare c uuid:=gen_random_uuid(); w1 uuid:=gen_random_uuid(); w2 uuid:=gen_random_uuid(); w3 uuid:=gen_random_uuid(); za uuid:=gen_random_uuid(); zb uuid:=gen_random_uuid(); zc uuid:=gen_random_uuid(); bid uuid:=gen_random_uuid(); chosen uuid; rejected boolean:=false;
+begin
+ insert into auth.users(id,email,raw_app_meta_data) values(c,c||'@example.invalid','{"role":"customer"}'),(w1,w1||'@example.invalid','{}'),(w2,w2||'@example.invalid','{}'),(w3,w3||'@example.invalid','{}');
+ insert into public.zones(id,city,pincode,enabled) values(za,'Rollback fixture city','998971',true),(zb,'Rollback fixture city','998972',true),(zc,'Rollback fixture city','998973',true);
+ insert into public.service_prices(zone_id,service_slug,minutes,price_paise,enabled) values(za,'sweeping',60,10000,true);
+ insert into public.professional_pay_rules(zone_id,service_slug,share_bps,enabled) values(za,'sweeping',7000,true);
+ insert into public.worker_applications(user_id,full_name,phone,city,skills,status,verified_skills,kyc_verified,training_verified,training_passed_at) values
+ (w1,'Fixture near','9999999991','Rollback fixture city','sweeping','approved',array['sweeping'],true,true,now()),
+ (w2,'Fixture far','9999999992','Rollback fixture city','sweeping','approved',array['sweeping'],true,true,now()),
+ (w3,'Fixture wrong skill','9999999993','Rollback fixture city','mopping','approved',array['mopping'],true,true,now());
+ insert into homehelp_private.worker_base_zones(worker_id,zone_id) values(w1,zb),(w2,zc),(w3,za);
+ insert into homehelp_private.locality_distances(zone_a,zone_b,metres) values(least(za,zb),greatest(za,zb),1500),(least(za,zc),greatest(za,zc),4000);
+ insert into public.professional_slots(worker_id,zone_id,available_from,available_until)
+ select x,za,now()-interval '1 minute',now()+interval '4 hours' from unnest(array[w1,w2,w3]) x;
+ perform set_config('request.jwt.claim.sub',c::text,true);
+ perform set_config('request.jwt.claims',jsonb_build_object('sub',c,'role','authenticated')::text,true);
+ insert into public.bookings(id,customer_id,service_slug,zone_id,mode,starts_at,minutes,address,total_paise,expected_price_paise,request_key)
+ values(bid,c,'sweeping',za,'scheduled',now()+interval '1 hour',60,'Rollback fixture address',10000,10000,gen_random_uuid());
+ perform homehelp_private.dispatch();
+ select worker_id into chosen from public.bookings where id=bid;
+ if chosen is distinct from w1 then raise exception 'nearest eligible worker was not selected'; end if;
+ begin perform homehelp_private.locality_dispatch_control('decline',jsonb_build_object('booking_id',bid)); exception when others then rejected:=true; end;
+ if not rejected then raise exception 'outsider decline permitted'; end if;
+ perform set_config('request.jwt.claim.sub',w1::text,true); perform set_config('request.jwt.claims',jsonb_build_object('sub',w1,'role','authenticated')::text,true);
+ perform homehelp_private.locality_dispatch_control('decline',jsonb_build_object('booking_id',bid));
+ perform homehelp_private.dispatch();
+ select worker_id into chosen from public.bookings where id=bid;
+ if chosen is distinct from w2 then raise exception 'declined worker selected again or fallback failed'; end if;
+ perform set_config('request.jwt.claim.sub',w2::text,true); perform set_config('request.jwt.claims',jsonb_build_object('sub',w2,'role','authenticated')::text,true);
+ perform homehelp_private.locality_dispatch_control('accept',jsonb_build_object('booking_id',bid));
+ perform homehelp_private.locality_dispatch_control('accept',jsonb_build_object('booking_id',bid));
+ if (select count(*) from public.booking_events where booking_id=bid and event='worker_accepted')<>1 then raise exception 'accept not idempotent'; end if;
+ if (select count(*) from homehelp_private.dispatch_attempts where booking_id=bid)<>2 then raise exception 'allocation audit missing'; end if;
+end; $test$;
+select 'nearest eligible, wrong skill exclusion, outsider denial, decline fallback, accept idempotence, audit' as passed;
+
+ROLLBACK;
