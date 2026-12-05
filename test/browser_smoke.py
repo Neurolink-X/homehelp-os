@@ -103,6 +103,7 @@ class Smoke(unittest.TestCase):
                     r.fulfill(status=503,headers=headers,body=json.dumps({"message":"Temporary test failure"}))
                     return
                 payload=[] if state.get("no_prices") else [{"zone_id":"z1","service_slug":"hourly-help","minutes":60,"price_paise":12000,"enabled":True},{"zone_id":"z1","service_slug":"bathroom","minutes":60,"price_paise":15000,"enabled":True}]
+                if role=="catalog-qa" and not state.get("no_prices"): payload.append({"zone_id":"z1","service_slug":"custom-test","minutes":60,"price_paise":20000,"enabled":True})
             elif "/rest/v1/peak_prices" in url:
                 state["price_requests"].append(url)
             elif "/rest/v1/customer_addresses" in url and role=="customer":
@@ -206,6 +207,9 @@ class Smoke(unittest.TestCase):
     def test_customer_cart_checkout(self):
         page,state=self.setup_page()
         page.goto(self.url+"/services/hourly-help/")
+        page.locator("#locality-pin").fill("999998")
+        page.locator("#locality-check button").click()
+        page.locator("#add").get_by_text("Add to cart").wait_for()
         page.locator("#add").click()
         page.wait_for_url("**/cart/")
         page.get_by_text("Continue to checkout").click()
@@ -251,6 +255,9 @@ class Smoke(unittest.TestCase):
         page.locator("[data-service-price=bathroom]").get_by_text("₹150.00").wait_for()
         page.locator('a.service[href="/services/bathroom/"]').click()
         page.locator("#detail-price").get_by_text("₹150.00",exact=False).wait_for()
+        page.locator("#locality-pin").fill("999998")
+        page.locator("#locality-check button").click()
+        page.locator("#add").get_by_text("Add to cart").wait_for()
         page.locator("#add").click()
         page.wait_for_url("**/cart/")
         page.locator("#cart-total").get_by_text("₹150.00",exact=False).wait_for()
@@ -336,6 +343,9 @@ class Smoke(unittest.TestCase):
         page,_=self.setup_page("catalog-qa")
         page.goto(self.url+"/services/?service=custom-test")
         page.get_by_role("heading",name="Custom household service").wait_for()
+        page.locator("#locality-pin").fill("999998")
+        page.locator("#locality-check button").click()
+        page.locator("#custom-book").get_by_text("Plan this visit").wait_for()
         page.locator("#custom-book").click()
         page.locator("#service").wait_for()
         self.assertEqual(page.locator("#service").input_value(),"custom-test")
@@ -444,6 +454,28 @@ class Smoke(unittest.TestCase):
                     self.assertGreaterEqual(btn.bounding_box()["height"],44)
                 self.assertTrue(page.evaluate("document.documentElement.scrollWidth <= innerWidth + 1"))
             self.assertEqual(legacy,[])
+
+    def test_location_gate_and_unsupported_area(self):
+        page,state=self.setup_page(width=390)
+        page.goto(self.url)
+        page.locator(".quick-book").first.click()
+        self.assertEqual(page.locator("#locality-pin").evaluate("(e)=>document.activeElement===e"),True)
+        page.locator("#estimate-city").select_option("Kanpur")
+        page.locator("#locality-pin").fill("208027")
+        page.locator("#locality-check button").click()
+        page.locator("#locality-title").get_by_text("This location is not serviceable yet").wait_for()
+        self.assertIn("pin=208027",page.locator("#locality-demand").get_attribute("href"))
+        page.locator(".quick-book").first.click()
+        self.assertEqual(page.url.rstrip("/"),self.url.rstrip("/"))
+        page.goto(self.url+"/services/hourly-help/")
+        page.locator("#detail-assist").wait_for()
+        self.assertFalse(page.locator("#add").is_visible())
+        self.assertEqual(len(state["bookings"]),0)
+        page.locator("#locality-pin").fill("999998")
+        page.locator("#locality-check button").click()
+        page.locator("#add").get_by_text("Add to cart").wait_for()
+        page.locator("#add").click()
+        page.get_by_text("Continue to checkout").wait_for()
 
     def test_live_price_requires_confirmed_pin(self):
         page,state=self.setup_page()
