@@ -73,7 +73,7 @@
       ]
     },
     {
-      "source": "/(account|admin|super-admin|worker|book|cart|privacy|terms|cancellation)(/.*)?",
+      "source": "/(account|admin|super-admin|worker|book|cart|expenses|privacy|terms|cancellation)(/.*)?",
       "headers": [
         {
           "key": "X-Robots-Tag",

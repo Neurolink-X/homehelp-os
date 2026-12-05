@@ -815,8 +815,36 @@ class Smoke(unittest.TestCase):
         self.assertEqual(page.locator("[data-form=expense]").count(),0)
         self.assertEqual(page.locator("[data-tab=finance]").count(),1)
 
+    def test_local_expenses_and_header(self):
+        page,_=self.setup_page(width=390)
+        page.add_init_script("Object.defineProperty(navigator,'standalone',{get:()=>true})")
+        page.goto(self.url+"/expenses/")
+        page.locator("#expense-tool [data-expense]").wait_for()
+        self.assertEqual(page.locator(".app-profile,.nav-actions a[href='/account/']").count(),0)
+        self.assertEqual(page.locator("#site-nav a[href='/account/']").count(),1)
+        self.assertEqual(page.locator("footer a[href='/expenses/']").count(),1)
+        form=page.locator("[data-expense]")
+        form.locator("[name=amount]").fill("125.50")
+        form.locator("[name=note]").fill("Groceries QA")
+        form.get_by_role("button",name="Add expense").click()
+        page.get_by_text("Expense saved on this device.",exact=True).wait_for()
+        page.reload()
+        page.locator("[data-history]").get_by_text("Groceries QA",exact=False).wait_for()
+        page.locator("[data-budget] [name=budget]").fill("500")
+        page.get_by_role("button",name="Save budget").click()
+        page.locator("[data-summary]").get_by_text("₹374.50",exact=True).wait_for()
+        page.locator("[data-history]").get_by_role("button",name="Edit").click()
+        form.locator("[name=amount]").fill("100")
+        form.get_by_role("button",name="Save changes").click()
+        page.locator("[data-summary]").get_by_text("₹400.00",exact=True).wait_for()
+        self.assertEqual(page.evaluate("JSON.parse(localStorage.getItem('homehelp-expenses-v1')).rows.length"),1)
+        page.once("dialog",lambda d:d.accept())
+        page.locator("[data-history]").get_by_role("button",name="Delete").click()
+        page.locator("[data-history]").get_by_text("No expenses for this selection.",exact=True).wait_for()
+        self.assertTrue(page.evaluate("document.documentElement.scrollWidth<=innerWidth+1"))
+
     def test_responsive_routes_and_public_footer(self):
-        routes=["/","/services/","/services/bathroom/","/book/","/cart/","/cities/","/how-it-works/","/faq/","/account/","/professionals/","/support/","/locality/","/privacy/","/terms/","/cancellation/"]
+        routes=["/","/expenses/","/services/","/services/bathroom/","/book/","/cart/","/cities/","/how-it-works/","/faq/","/account/","/professionals/","/support/","/locality/","/privacy/","/terms/","/cancellation/"]
         routes+=['/'+str(p.parent)+'/' for p in Path('services').glob('*/index.html') if str(p.parent)!='services/bathroom']
         for width in (320,390,768,1024,1440):
             page,_=self.setup_page(width=width)
@@ -835,7 +863,7 @@ class Smoke(unittest.TestCase):
         page.get_by_role("button",name="Close").click()
 
     def test_installed_responsive_customer_routes(self):
-        routes=["/","/services/","/services/hourly-help/","/services/fridge/","/cart/","/book/","/account/","/cities/","/locality/","/support/","/support/?callback=1","/support/?assist=1","/professionals/","/how-it-works/","/faq/","/privacy/","/terms/","/cancellation/"]
+        routes=["/","/expenses/","/services/","/services/hourly-help/","/services/fridge/","/cart/","/book/","/account/","/cities/","/locality/","/support/","/support/?callback=1","/support/?assist=1","/professionals/","/how-it-works/","/faq/","/privacy/","/terms/","/cancellation/"]
         for width,height in ((320,568),(360,640),(390,844),(430,932),(844,390),(768,1024),(1024,768),(1440,900)):
             page,_=self.setup_page(width=width)
             page.set_viewport_size({"width":width,"height":height})

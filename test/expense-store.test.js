@@ -1,0 +1,8 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {KEY,MAX_ROWS,MAX_BYTES,load,save,put,summary,csv,paise,validDate} from '../src/expense-store.js';
+function memory(){const m=new Map();return {getItem:k=>m.get(k)||null,setItem:(k,v)=>m.set(k,v),removeItem:k=>m.delete(k)};}
+const input={date:'2026-12-05',amount:'12.34',category:'Groceries',note:'Milk'};
+test('integer money, edit, month and category totals',()=>{const m=memory();let d=put(load(m),input,'1');d=put(d,{...input,amount:'0.01'},'2');d=put(d,{...input,date:'2026-11-30'},'3');d.budgets['2026-12']=10000;save(m,d);assert.equal(summary(load(m),'2026-12').total,1235);assert.equal(summary(d,'2026-12').remaining,8765);assert.equal(summary(d,'2026-11').total,1234);assert.equal(summary(put(d,{...input,amount:'25'},'1'),'2026-12').total,2501);});
+test('validation and CSV formula protection',()=>{assert.throws(()=>paise('1.001'));assert.throws(()=>paise('0'));assert.throws(()=>paise('1000001'));assert.equal(validDate('2026-02-30'),false);assert.equal(validDate('2028-02-29'),true);const d=put(load(memory()),{...input,note:'=1+2'},'x');assert.ok(csv(d.rows).includes('"\'=1+2"'));});
+test('limits never silently discard stored data',()=>{const m=memory();let d=load(m);for(let i=0;i<MAX_ROWS;i++)d=put(d,{...input,note:''},String(i));assert.throws(()=>put(d,input,'overflow'));save(m,d);const before=m.getItem(KEY);assert.throws(()=>save(m,{...d,rows:d.rows.map(r=>({...r,note:'界'.repeat(80)}))}));assert.equal(m.getItem(KEY),before);assert.ok(new TextEncoder().encode(before).length<=MAX_BYTES);m.setItem(KEY,'broken');assert.throws(()=>load(m));});

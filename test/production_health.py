@@ -21,7 +21,7 @@ def fetch(url, headers=None):
 
 def main():
     release = None
-    routes = ("/", "/services/", "/cities/", "/book/", "/cart/", "/account/", "/faq/", "/how-it-works/", "/support/", "/professionals/", "/locality/", "/privacy/", "/terms/", "/cancellation/", "/worker/", "/admin/", "/super-admin/")
+    routes = ("/", "/services/", "/cities/", "/book/", "/cart/", "/expenses/", "/account/", "/faq/", "/how-it-works/", "/support/", "/professionals/", "/locality/", "/privacy/", "/terms/", "/cancellation/", "/worker/", "/admin/", "/super-admin/")
     services = tuple("/" + p.parent.as_posix() + "/" for p in sorted(Path("services").glob("*/index.html")))
     assert services, "No service detail routes discovered"
     for route in routes + services:
