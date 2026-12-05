@@ -94,3 +94,23 @@ Hosted Supabase configuration is a distinct release step: set Site URL to https:
 
 ### Audit follow-up
 Production advisor identified 17 missing FK indexes and 3 multiple permissive SELECT policies. The proposed dispatch migration adds covering indexes and preserves the same access predicates with one authenticated read policy per affected table. Private tables with RLS but no direct client policies are intentional deny-by-default; unused indexes are retained until real workload metrics justify removing them. Rollback SQL verifies the updated migration, dispatch recovery, accepted assignment retention and instant timeout reassignment. Actual concurrent load, scheduled timeout, email delivery and live authenticated tests remain required. Before release, apply the reviewed migration only to the dedicated HomeHelp database, reconcile the migration ledger, review GitHub checks and deploy a matching frontend. Do not enable a locality, publish tariffs, seed staff credentials or approve workers without verified operator inputs.
+
+
+### Preventive reliability audit
+- Dispatch batch selection rotates previously scanned unfilled requests; a transaction-level advisory lock prevents parallel dispatcher invocations, and eligibility is rechecked after worker selection. Unanswered offers are rechecked under booking lock. Acknowledgement is attached to the current attempt and is required before marking travel for new allocations (legacy assignments are retained).
+- Customer booking history is restricted by RLS and actor identifiers are not granted to browser clients; administrators retain the private allocation history and operational recovery queue. This changes the timeline REST contract: select named public columns rather than select=*.
+- Session generation guards prevent a late refresh from restoring a signed-out session or overwriting a replacement session; storage write failures no longer break the API session in memory.
+- Rollback tests cover 102 requests (101 without supply and one eligible), failed request isolation, instant timeout, customer role privacy, and mandatory acknowledgement. These are deterministic database regression scenarios, not a production concurrency or throughput benchmark.
+
+### Incident response and release checklist
+| Incident | Immediate mitigation | Verification |
+| --- | --- | --- |
+| Scheduler stops | Check existing cron job and last-run status in Platform errors; restore the reviewed job, not a duplicate | Inspect next successful run and aged bookings |
+| Allocation backlog | Inspect recovery queue, qualified workers, published shifts and compensation; retry eligible failures | Confirm assignment, acceptance and no duplicate bookings |
+| Database/API outage | Preserve safe static browsing; block unverified prices and booking writes; do not replay ambiguous writes | Reconcile by customer/request key and check data consistency |
+| Email outage | Check verified sender, redirect allowlist and auth rate limits; preserve account verification | Test confirmation and recovery with controlled inboxes |
+| Release regression | Roll back frontend to a known compatible deployment; review migration compatibility before any DB rollback | Repeat browser smoke and authenticated role tests |
+| Data loss | Use authorized backups/PITR if available; restore to isolated environment first | Verify counts, integrity, authorization and application workflows |
+| Security incident | Restrict affected access, revoke sessions/keys where authorized, preserve sanitized audit evidence | Verify access denial and rotate affected credentials |
+
+Before production release: verify latest CI, apply migration to HomeHelp only, confirm migration ledger, deploy compatible UI, check scheduler health, actual SMTP, approved local supply and pricing, real role access, concurrent load, and backup restoration. Do not claim an SLA or automatic infrastructure repair from local regression tests. MFA, CAPTCHA, independent monitoring, backup retention and real supply require separate provider/operator setup.
