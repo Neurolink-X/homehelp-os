@@ -63,12 +63,32 @@ class Smoke(unittest.TestCase):
                 if "/auth/v1/token" in url or "/auth/v1/verify" in url: payload=dict(self.session,user=dict(self.session["user"],app_metadata={"role":state["role"]}))
                 elif "/auth/v1/user" in url: payload=dict(self.session["user"],app_metadata={"role":state["role"]})
                 else: payload={}
+            elif "/storage/v1/object/homehelp-kyc/" in url and method=="POST":
+                state["kyc_uploaded"]=True
+                state["kyc_path"]=url.split("/homehelp-kyc/",1)[1]
+                payload={"Key":"homehelp-kyc/"+state["kyc_path"]}
+            elif "/rpc/homehelp_customer_payment" in url:
+                req=r.request.post_data_json
+                action=req["action"]
+                data=req.get("payload",{})
+                if action=="details":
+                    payment_state=state.get("collection_state","unpaid")
+                    payload={"amount_paise":12000,"state":payment_state,"reference":state.get("collection_reference"),"recipient":"QA Merchant","upi_id":"qa@example","qr_rows":["1fffff"]*21} if payment_state=="unpaid" else {"amount_paise":12000,"state":payment_state,"reference":state.get("collection_reference")}
+                elif action=="submit":
+                    state["collection_state"]="submitted"
+                    state["collection_reference"]=data["reference"]
+                    payload={"ok":True}
+                elif action=="list":
+                    payload=[{"id":"b1","full_name":"QA Customer","total_paise":12000,"service_slug":"hourly-help","state":state.get("collection_state","submitted"),"reference":"QATEST000123"}]
+                elif action in ("review","record_cash"):
+                    state["collection_state"]=data.get("decision","verified")
+                    payload={"ok":True}
             elif "/rpc/homehelp_partner_control" in url:
                 req=r.request.post_data_json
                 action=req["action"]
                 data=req.get("payload",{})
                 if action=="my_status":
-                    payload={"suspended":False,"documents":[],"payments":[{"booking_id":"b1","due_paise":7000,"paid_at":None}],"events":[] if state.get("notice_read") else [{"id":1,"message":"Your professional application is approved.","kind":"application","read_at":None}]}
+                    payload={"suspended":False,"documents":[{"path":state["kyc_path"],"decision":"pending","created_at":"2026-12-05T03:00:00Z"}] if state.get("kyc_uploaded") else [],"payments":[{"booking_id":"b1","due_paise":7000,"paid_at":None}] if role=="professional" else [],"events":[] if state.get("notice_read") else [{"id":1,"message":"Your professional application is approved." if role=="professional" else "Application received.","kind":"application","read_at":None}]}
                 elif action=="read_notice":
                     state["notice_read"]=True
                     payload={"ok":True}
@@ -915,7 +935,7 @@ class Smoke(unittest.TestCase):
             for tab in tabs:
                 page.locator('[data-tab="'+tab+'"]').click()
                 page.locator('[data-tab="'+tab+'"][aria-current="true"]').wait_for()
-                if tab in ("workers","supply","support","pricing","zones","audit"):
+                if tab in ("supply","support","pricing","zones","audit"):
                     panel=page.locator('[data-legacy-tab="'+tab+'"]')
                     panel.wait_for()
                     self.assertTrue(panel.inner_text().strip(),(width,tab))
@@ -1401,6 +1421,31 @@ class Smoke(unittest.TestCase):
         self.assertTrue(page.locator("#bookings [data-action=review]").is_visible())
         self.assertFalse(page.locator("#bookings [data-action=cancel]").is_visible())
 
+    def test_optional_upi_and_admin_payment_review(self):
+        page,state=self.setup_page("customer",390)
+        state["bookings"].append({"id":"b1","service_slug":"hourly-help","status":"completed","starts_at":"2027-01-01T10:00:00Z","total_paise":12000,"mode":"scheduled"})
+        page.goto(self.url+"/account/")
+        page.get_by_role("button",name="Payment options").click()
+        panel=page.locator("[data-payment-panel]")
+        panel.locator("svg.payment-qr").wait_for()
+        panel.locator("[name=reference]").fill("QATEST000123")
+        panel.get_by_role("button",name="Submit payment reference").click()
+        panel.get_by_text("Awaiting bank verification",exact=True).wait_for()
+        self.assertEqual(state["collection_state"],"submitted")
+        self.assertEqual(panel.locator("svg.payment-qr").count(),0)
+        staff,staff_state=self.setup_page("admin",390)
+        staff.goto(self.url+"/admin/?section=customer-payments")
+        staff.get_by_role("button",name="Verify UPI receipt").click()
+        staff.locator("[data-detail] [name=reason]").fill("Fictional QA bank review")
+        staff.locator("[data-detail] [name=confirmed]").check()
+        staff.get_by_role("button",name="Save payment decision").click()
+        staff.get_by_text("Payment record updated.",exact=True).wait_for()
+        self.assertEqual(staff_state["collection_state"],"verified")
+        staff.goto(self.url+"/admin/?section=workers")
+        staff.locator("[data-applications] [data-app]").wait_for()
+        staff.get_by_role("link",name="Review identity documents").click()
+        staff.locator('[data-tab=partner-security][aria-current=true]').wait_for()
+
     def test_partner_location_and_accept_release(self):
         page,state=self.setup_page("professional",390)
         page.goto(self.url+"/worker/")
@@ -1502,6 +1547,11 @@ class Smoke(unittest.TestCase):
         page.get_by_text("Application progress",exact=True).wait_for()
         self.assertEqual(page.locator(".partner-progress li").count(),5)
         self.assertEqual(page.locator("#worker-offers").count(),0)
+        upload=page.locator("[data-kyc-upload]")
+        upload.locator("input[type=file]").set_input_files({"name":"qa.png","mimeType":"image/png","buffer":b"fictional test image bytes"})
+        upload.get_by_role("button",name="Upload privately").click()
+        page.locator("#partner-verification .record").get_by_text("pending",exact=True).wait_for()
+        self.assertTrue(state["kyc_uploaded"])
         self.assertEqual(page.locator('link[rel=manifest]').get_attribute("href"),"/worker/manifest.webmanifest")
         page.goto(self.url+"/professionals/")
         page.get_by_text("Your application is already on file.",exact=False).wait_for()
