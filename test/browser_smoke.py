@@ -1042,6 +1042,27 @@ class Smoke(unittest.TestCase):
         page.locator("#booking").wait_for()
 
 
+    def test_installed_hero_professional_prominence(self):
+        for width in (320,360,390,430,768,1024):
+            page,_=self.setup_page(width=width)
+            page.add_init_script("Object.defineProperty(navigator,'standalone',{get:()=>true})")
+            page.goto(self.url)
+            hero=page.locator(".home-hero-grid")
+            photo=page.locator(".home-portrait")
+            img=photo.locator("img")
+            img.evaluate("(el)=>el.decode()")
+            media=photo.bounding_box()
+            copy=page.locator(".home-welcome").bounding_box()
+            cards=page.locator(".quick-bookings").bounding_box()
+            self.assertGreaterEqual(media["width"],copy["width"],(width,media,copy))
+            self.assertGreaterEqual(media["height"],media["width"]*1.2)
+            self.assertGreaterEqual(media["x"],copy["x"]+copy["width"]-1)
+            self.assertGreaterEqual(cards["y"],max(media["y"]+media["height"],copy["y"]+copy["height"])-2)
+            self.assertEqual(img.evaluate("(el)=>getComputedStyle(el).objectFit"),"contain")
+            self.assertEqual(img.evaluate("(el)=>[el.naturalWidth,el.naturalHeight]"),[640,800])
+            self.assertTrue(page.evaluate("document.documentElement.scrollWidth<=innerWidth+1"))
+            self.assertEqual(hero.locator(".quick-book").count(),2)
+
     def test_installed_media_visual_contract(self):
         for width,columns in ((320,2),(390,3),(768,4)):
             page,state=self.setup_page(width=width)
