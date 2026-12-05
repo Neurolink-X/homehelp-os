@@ -3,7 +3,7 @@ BEGIN;
 create function homehelp_private.test_dispatch_failure() returns trigger language plpgsql as $testtrigger$ begin if new.status='assigned' and new.id::text=current_setting('homehelp.test_failed_booking',true) then raise exception 'Synthetic failure'; end if; return new; end; $testtrigger$;
 create trigger zz_test_dispatch_failure before update on public.bookings for each row execute function homehelp_private.test_dispatch_failure();
 do $test$
-declare c uuid:=gen_random_uuid(); w1 uuid:=gen_random_uuid(); w2 uuid:=gen_random_uuid(); w3 uuid:=gen_random_uuid(); za uuid:=gen_random_uuid(); zb uuid:=gen_random_uuid(); zc uuid:=gen_random_uuid(); bid uuid:=gen_random_uuid(); other_bid uuid:=gen_random_uuid(); chosen uuid; rejected boolean:=false;
+declare c uuid:=gen_random_uuid(); w1 uuid:=gen_random_uuid(); w2 uuid:=gen_random_uuid(); w3 uuid:=gen_random_uuid(); za uuid:=gen_random_uuid(); zb uuid:=gen_random_uuid(); zc uuid:=gen_random_uuid(); bid uuid:=gen_random_uuid(); other_bid uuid:=gen_random_uuid(); timeout_bid uuid:=gen_random_uuid(); chosen uuid; rejected boolean:=false;
 begin
  insert into auth.users(id,email,raw_app_meta_data) values(c,c||'@example.invalid','{"role":"customer"}'),(w1,w1||'@example.invalid','{}'),(w2,w2||'@example.invalid','{}'),(w3,w3||'@example.invalid','{}');
  insert into public.zones(id,city,pincode,enabled) values(za,'Rollback fixture city','998971',true),(zb,'Rollback fixture city','998972',true),(zc,'Rollback fixture city','998973',true);
@@ -51,7 +51,20 @@ begin
  perform homehelp_private.locality_dispatch_control('accept',jsonb_build_object('booking_id',bid));
  if (select count(*) from public.booking_events where booking_id=bid and event='worker_accepted')<>1 then raise exception 'accept not idempotent'; end if;
  if (select count(*) from homehelp_private.dispatch_attempts where booking_id=bid)<>2 then raise exception 'allocation audit missing'; end if;
+ -- An accepted worker is not released after the response deadline.
+ update homehelp_private.dispatch_attempts set created_at=now()-interval '20 minutes' where booking_id=bid and worker_id=w2;
+ perform homehelp_private.dispatch();
+ if (select worker_id from public.bookings where id=bid) is distinct from w2 then raise exception 'Accepted visit released'; end if;
+ -- A new unanswered instant assignment must be offered to a different eligible worker.
+ insert into public.bookings(id,customer_id,service_slug,zone_id,mode,starts_at,minutes,address,total_paise,expected_price_paise,request_key)
+ values(timeout_bid,c,'sweep-mop',za,'instant',now(),60,'Rollback fixture address',10000,10000,gen_random_uuid());
+ perform homehelp_private.dispatch();
+ if (select worker_id from public.bookings where id=timeout_bid) is distinct from w1 then raise exception 'Instant first allocation failed'; end if;
+ update homehelp_private.dispatch_attempts set created_at=now()-interval '6 minutes' where booking_id=timeout_bid;
+ perform homehelp_private.dispatch();
+ if (select worker_id from public.bookings where id=timeout_bid) is distinct from w2 then raise exception 'Timeout fallback failed'; end if;
+ if not exists(select 1 from public.booking_events where booking_id=timeout_bid and event='assignment_response_timeout') then raise exception 'Timeout event missing'; end if;
 end; $test$;
-select 'nearest eligible, wrong skill exclusion, outsider denial, decline fallback, accept idempotence, audit, isolated failure, bounded backoff, unauthorized retry denial, successful recovery' as passed;
+select 'nearest eligible, wrong skill exclusion, outsider denial, decline fallback, accept idempotence, audit, isolated failure, bounded backoff, unauthorized retry denial, successful recovery, accepted assignment retention, instant timeout reassignment' as passed;
 
 ROLLBACK;
