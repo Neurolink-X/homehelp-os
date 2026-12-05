@@ -265,6 +265,21 @@ class Smoke(unittest.TestCase):
             worker.locator("#slot-form").wait_for()
             self.assertTrue(worker.evaluate("document.documentElement.scrollWidth <= innerWidth + 1"),width)
 
+    def test_public_pages_do_not_load_staff_javascript(self):
+        for route in ("/","/services/","/cities/","/how-it-works/","/book/","/account/"):
+            page,_=self.setup_page()
+            loaded=[]
+            page.on("request",lambda request: loaded.append(request.url))
+            page.goto(self.url+route)
+            page.locator("main .wrap").wait_for()
+            self.assertFalse(any(url.endswith(("/enterprise.js","/workspace.js","/customer-panels.js")) for url in loaded),(route,loaded))
+        page,_=self.setup_page("super_admin")
+        loaded=[]
+        page.on("request",lambda request: loaded.append(request.url))
+        page.goto(self.url+"/super-admin/")
+        page.locator("[data-tab=overview]").wait_for()
+        self.assertTrue(any(url.endswith("/enterprise.js") for url in loaded))
+
     def test_versioned_visual_contract_and_stale_css(self):
         for width in (320,390,768,1024,1440):
             page,_=self.setup_page(width=width)

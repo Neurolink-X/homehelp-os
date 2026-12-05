@@ -25,7 +25,7 @@ async function copy(path){
   await writeFile(join(output,path),result);bytes+=Buffer.byteLength(result);
  }else if(path==='sw.js'){
   const src=await readFile(path,'utf8');
-  const result=src.replace('__HOMEHELP_RELEASE__',release).replace('__HOMEHELP_PRECACHE__',JSON.stringify(['/'+releaseDir+'/style.css',...modules.map(n=>'/'+releaseDir+'/'+n),'/offline.html']));
+  const result=src.replace('__HOMEHELP_RELEASE__',release).replace('__HOMEHELP_PRECACHE__',JSON.stringify(['/'+releaseDir+'/style.css','/offline.html']));
   await writeFile(join(output,path),result);bytes+=Buffer.byteLength(result);
  }else{await copyFile(path,join(output,path));bytes+=info.size;}count++;
 }

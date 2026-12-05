@@ -20,7 +20,7 @@ self.addEventListener('fetch',event=>{
   event.respondWith(fetch(req,{cache:'no-cache'}).catch(async()=>await (await caches.open(CACHE)).match('/offline.html')||Response.error()));
   return;
  }
- if(u.pathname.startsWith('/release/'+RELEASE+'/')&&ASSETS.includes(u.pathname)&&!u.search){
+ if(u.pathname.startsWith('/release/'+RELEASE+'/')&&/\.(js|css)$/.test(u.pathname)&&!u.search){
   event.respondWith((async()=>{const cache=await caches.open(CACHE);const cached=await cache.match(req);if(cached)return cached;const response=await fetch(req);if(response.ok)await cache.put(req,response.clone());return response;})());
  }
  // Do not intercept stable legacy scripts/styles, API calls or other release versions.

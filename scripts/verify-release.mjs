@@ -14,5 +14,5 @@ if(releases.size!==1)throw Error('Inconsistent HTML release versions');
 const release=[...releases][0],css=await readFile('dist/'+release+'/style.css','utf8');
 if(!css.includes('--homehelp-ui-contract:3')||!css.includes('.booking-guide{'))throw Error('Missing visual styling contract');
 const sw=await readFile('dist/sw.js','utf8');if(!sw.includes(release.split('/')[1])||sw.includes('__HOMEHELP_'))throw Error('Service worker release mismatch');
-for(const module of (await readdir('src')).filter(p=>p.endsWith('.js')){const source=await readFile('src/'+module);const compiled=await readFile('dist/'+release+'/'+module);if(!source.equals(compiled))throw Error('Module version mismatch: '+module);}
+for(const module of (await readdir('src')).filter(p=>p.endsWith('.js'))){const source=await readFile('src/'+module);const compiled=await readFile('dist/'+release+'/'+module);if(!source.equals(compiled))throw Error('Module version mismatch: '+module);}
 console.log('All '+htmlFiles.length+' HTML routes and module graph use '+release);
