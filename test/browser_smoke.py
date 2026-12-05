@@ -110,6 +110,7 @@ class Smoke(unittest.TestCase):
                 payload=[{"id":"address1","label":"Home","zone_id":"z1","address":"Fictional saved address for QA"}]
             elif "/rest/v1/customer_preferences" in url and role=="customer":
                 payload=[{"default_address_id":"address1","preferred_mode":"scheduled","preferred_minutes":60}]
+            elif "/rest/v1/public_service_ratings" in url: payload=state.get("service_ratings",[])
             elif "/rest/v1/public_testimonials" in url: payload=state.get("testimonials",[])
             elif "/rest/v1/zones" in url:
                 if state.get("no_zones"): payload=[]
@@ -964,6 +965,23 @@ class Smoke(unittest.TestCase):
         self.assertEqual(review["payload"]["comment"],"Synthetic feedback for browser testing")
         dialog.get_by_role("button",name="Done").click()
         dialog.wait_for(state="detached")
+
+    def test_verified_service_rating_scope_and_empty_state(self):
+        page,state=self.setup_page(width=390)
+        state["service_ratings"]=[{"service_slug":"bathroom","review_count":2,"average_rating":4.5},{"service_slug":"fridge","review_count":0,"average_rating":5}]
+        state["testimonials"]=[{"service_slug":"bathroom","rating":4,"comment":"Bathroom test review","created_at":"2026-12-05T00:00:00Z"},{"service_slug":"hourly-help","rating":5,"comment":"Different service test review","created_at":"2026-12-05T00:00:00Z"}]
+        page.goto(self.url)
+        page.locator('[data-rating-service="bathroom"]').get_by_text("4.5 (2 reviews)",exact=False).wait_for()
+        self.assertFalse(page.locator('[data-rating-service="fridge"]').is_visible())
+        page.goto(self.url+"/services/bathroom/")
+        page.locator("#service-reviews").get_by_text("Bathroom test review").wait_for()
+        self.assertNotIn("Different service",page.locator("#service-reviews").inner_text())
+        self.assertEqual(page.locator("#service-reviews .testimonial-card").count(),1)
+        page.goto(self.url+"/services/fridge/")
+        page.locator("#service-reviews").get_by_text("Rate a completed visit").wait_for()
+        self.assertFalse(page.locator(".detail-copy .service-rating").is_visible())
+        self.assertEqual(page.locator("#service-reviews .testimonial-card").count(),0)
+        self.assertTrue(page.evaluate("document.documentElement.scrollWidth<=innerWidth+1"))
 
     def test_verified_review_display_and_support_footer(self):
         page,state=self.setup_page(width=320)
