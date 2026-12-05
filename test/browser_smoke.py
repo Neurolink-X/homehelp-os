@@ -603,14 +603,17 @@ class Smoke(unittest.TestCase):
 
     def test_home_quick_booking_modes(self):
         page,_=self.setup_page()
-        for mode in ("instant","scheduled","recurring"):
+        for mode, label in (("instant",None),("scheduled",None),("recurring","Plan visits"),("recurring","Plan regular help")):
             page.goto(self.url)
             self.open_location(page)
             page.locator("#locality-pin").fill("999998")
             self.open_location(page)
             page.locator("#locality-check button").click()
             page.locator(".quick-book[data-location-ready=true]").first.wait_for()
-            page.locator('a[href="/book/?mode='+mode+'"]').click()
+            link=page.locator('a[href="/book/?mode='+mode+'"]')
+            if label:
+                link=link.filter(has_text=label)
+            link.click()
             page.locator("#mode").wait_for()
             self.assertEqual(page.locator("#mode").input_value(),mode)
             self.assertEqual(page.locator("#time").is_visible(),mode!="instant")
