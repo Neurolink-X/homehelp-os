@@ -99,7 +99,10 @@ class Smoke(unittest.TestCase):
                 if role=="catalog-qa": payload.append({"slug":"custom-test","name":"Custom household service","category":"Other","description":"Original standalone service","active":True,"image_slug":"bathroom"})
             elif "/rest/v1/service_prices" in url:
                 state["price_requests"].append(url)
-                payload=[{"zone_id":"z1","service_slug":"hourly-help","minutes":60,"price_paise":12000,"enabled":True},{"zone_id":"z1","service_slug":"bathroom","minutes":60,"price_paise":15000,"enabled":True}]
+                if state.get("price_error"):
+                    r.fulfill(status=503,headers=headers,body=json.dumps({"message":"Temporary test failure"}))
+                    return
+                payload=[] if state.get("no_prices") else [{"zone_id":"z1","service_slug":"hourly-help","minutes":60,"price_paise":12000,"enabled":True},{"zone_id":"z1","service_slug":"bathroom","minutes":60,"price_paise":15000,"enabled":True}]
             elif "/rest/v1/peak_prices" in url:
                 state["price_requests"].append(url)
             elif "/rest/v1/customer_addresses" in url and role=="customer":
@@ -480,6 +483,36 @@ class Smoke(unittest.TestCase):
         self.assertEqual(len(state["support"]),1)
         self.assertEqual(len(state["bookings"]),0)
         self.assertIn("Fridge",state["support"][0]["message"])
+
+    def test_missing_price_and_retry_customer_journey(self):
+        page,state=self.setup_page(width=320)
+        state["no_prices"]=True
+        page.goto(self.url+"/services/fridge/")
+        page.locator("#locality-pin").fill("999998")
+        page.locator("#locality-check button").click()
+        page.locator(".locality-result[data-state=price]").wait_for()
+        self.assertTrue(page.locator("#locality-reassurance").is_visible())
+        self.assertFalse(page.locator("#detail-price").is_visible())
+        self.assertFalse(page.locator("#add").is_visible())
+        self.assertIn("Request price",page.locator("#detail-assist").inner_text())
+        page.locator("#detail-assist").click()
+        page.locator(".inquiry-summary").get_by_text("Fridge cleaning").wait_for()
+        page.locator(".inquiry-summary").get_by_text("999998",exact=False).wait_for()
+        page.locator("#login").wait_for()
+        self.assertEqual(len(state["bookings"]),0)
+        self.assertEqual(len(state["support"]),0)
+        self.assertTrue(page.evaluate("document.documentElement.scrollWidth<=innerWidth+1"))
+        state["no_prices"]=False
+        state["price_error"]=True
+        page.goto(self.url+"/services/bathroom/")
+        page.locator(".locality-result[data-state=error]").wait_for()
+        self.assertEqual(page.locator("#locality-check button").inner_text(),"Try again")
+        self.assertTrue(page.locator("#detail-assist").is_visible())
+        state["price_error"]=False
+        page.locator("#locality-check button").click()
+        page.locator("#detail-price").get_by_text("₹150.00",exact=False).wait_for()
+        self.assertFalse(page.locator("#locality-reassurance").is_visible())
+        self.assertTrue(page.locator("#add").is_visible())
 
     def test_service_specific_availability_and_no_overlap(self):
         for width in (320,390,768,1440):
