@@ -10,6 +10,18 @@ const uiFiles=['assets/style.css',...modules.map(n=>'src/'+n)];
 const hash=createHash('sha256');
 for(const path of [...uiFiles,'sw.js','scripts/build.mjs']){hash.update(path+'\0');hash.update(await readFile(path));hash.update('\0');}
 const release=hash.digest('hex').slice(0,24),releaseDir='release/'+release;
+ // Preload only the static dependency graph; private dashboards remain lazy.
+ const staticGraph=new Set();
+ async function collectStatic(name){
+  if(staticGraph.has(name))return;staticGraph.add(name);
+  const source=await readFile('src/'+name,'utf8');
+  for(const match of source.matchAll(/^import\s+[^\n]*?from\s+['"]\.\/([^'"]+\.js)['"]/gm)){
+   if(modules.includes(match[1]))await collectStatic(match[1]);
+  }
+ }
+ await collectStatic('app.js');
+ const moduleHints=[...staticGraph].map(name=>'<link rel="modulepreload" href="/'+releaseDir+'/'+name+'">').join('');
+
 
 await rm(output,{recursive:true,force:true});
 await mkdir(output,{recursive:true});
@@ -21,7 +33,7 @@ async function copy(path){
  if(extname(path)==='.html'){
   const html=await readFile(path,'utf8');
   if(!html.includes('href="/assets/style.css"')||!html.includes('src="/src/app.js"'))throw Error('Missing shared UI entry: '+path);
-  const result=html.replace('href="/assets/style.css"','href="/'+releaseDir+'/style.css"').replace('src="/src/app.js"','src="/'+releaseDir+'/app.js"').replace('</head>','<meta name="homehelp-release" content="'+release+'"><link rel="preconnect" href="https://sapwfzxaflwpxliwixxn.supabase.co" crossorigin></head>');
+  const result=html.replace('href="/assets/style.css"','href="/'+releaseDir+'/style.css"').replace('src="/src/app.js"','src="/'+releaseDir+'/app.js"').replace('</head>','<meta name="homehelp-release" content="'+release+'"><link rel="preconnect" href="https://sapwfzxaflwpxliwixxn.supabase.co" crossorigin>'+moduleHints+'</head>');
   const htmlOutput=path==='index.html'?result.replace('</head>','<link rel="preload" as="image" type="image/avif" href="/assets/professional-1fd821e8.avif" fetchpriority="high"></head>'):result;
   await writeFile(join(output,path),htmlOutput);bytes+=Buffer.byteLength(htmlOutput);
  }else if(path==='sw.js'){
