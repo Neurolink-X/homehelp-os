@@ -199,3 +199,5 @@ export async function reviewPublication(action,target=null){if(!session)throw Er
 export async function localityDispatch(action,payload={}){if(!session)throw Error('Sign in required.');return request('/rest/v1/rpc/homehelp_locality_dispatch',{method:'POST',body:JSON.stringify({action,payload})},await token());}
 
 export async function workerOffer(action,target=null){if(!session)throw Error('Sign in required.');return request('/rest/v1/rpc/homehelp_worker_offer',{method:'POST',body:JSON.stringify({action,target})},await token());}
+
+export async function recruitment(action,payload={}){if(!session)throw Error('Sign in required.');return request('/rest/v1/rpc/homehelp_recruitment',{method:'POST',body:JSON.stringify({action,payload})},await token());}

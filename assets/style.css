@@ -358,3 +358,13 @@ html:not(.installed-app) .app-location-row button{min-height:40px}
  #footer .footer-contact a.footer-contact-card{flex-direction:column;gap:2px;min-height:54px;padding:5px 2px;font-size:11px}
  #footer .footer-contact .contact-icon{flex:0 0 auto;width:18px;height:18px}
 }
+
+/* Professional onboarding and role-specific workspace */
+.partner-workspace .partner-progress{list-style:none;padding:0;display:grid;gap:6px}
+.partner-progress li{display:flex;align-items:center;gap:10px;padding:10px;border:1px solid #dbe6de;border-radius:10px}
+.partner-progress li span{color:#087b55;font-size:20px;min-width:22px}.partner-progress li small{margin-left:auto;color:#486354}
+.partner-summary{padding:12px;background:#eaf5ee;border-radius:12px;margin-bottom:12px}.partner-summary h2{margin:0}.partner-summary p{margin:5px 0 10px}
+.partner-nav{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:5px}.partner-nav a{min-height:44px;display:grid;place-items:center;border:1px solid #c0d9ca;border-radius:8px;color:#164e3b;background:#fff;text-decoration:none;font-size:13px;font-weight:650}
+.partner-tools{margin-top:14px;border-top:1px solid #dbe6de;padding-top:10px;display:flex;gap:8px;flex-wrap:wrap}.partner-tools h2,.partner-tools p{flex-basis:100%;margin:4px 0}.partner-tools .chip{min-height:44px}
+.partner-entry{text-align:center}.partner-workspace #partner-registration{max-width:620px;margin-inline:auto}
+@media(max-width:360px){.partner-nav a{font-size:12px}.partner-progress li{gap:6px;font-size:13px}}

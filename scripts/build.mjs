@@ -11,7 +11,7 @@ const output='dist';
 const modules=(await readdir('src')).filter(n=>n.endsWith('.js')).sort();
 const uiFiles=['assets/style.css',...modules.map(n=>'src/'+n)];
 const hash=createHash('sha256');
-for(const path of [...uiFiles,'sw.js','scripts/build.mjs','scripts/seo.mjs','scripts/app-icons.mjs','manifest.webmanifest']){hash.update(path+'\0');hash.update(await readFile(path));hash.update('\0');}
+for(const path of [...uiFiles,'sw.js','scripts/build.mjs','scripts/seo.mjs','scripts/app-icons.mjs','manifest.webmanifest','worker/manifest.webmanifest']){hash.update(path+'\0');hash.update(await readFile(path));hash.update('\0');}
 const release=hash.digest('hex').slice(0,24),releaseDir='release/'+release;
  // Preload only the static dependency graph; private dashboards remain lazy.
  const staticGraph=new Set();
@@ -38,7 +38,8 @@ async function copy(path){
   if(!html.includes('class="seo-content"')){const segment=path.split('/')[0];const kind=['admin','super-admin','worker'].includes(segment)?'dashboard':segment==='book'?'form':'list';html=html.replace(/<p class="loading">[\s\S]*?<\/p>/,skeleton(kind,'Opening HomeHelp…')+'<p class="startup-retry"><a href="">Reload page</a> · <a href="/support/">Get help</a></p>').replace('<header id="header"></header>','<header id="header"><div class="wrap nav"><a class="brand brand-lockup" href="/"><img src="/assets/logo.svg" width="34" height="34" alt=""><span class="brand-word">HomeHelp</span></a></div></header>');}
   if(!html.includes('href="/assets/style.css"')||!html.includes('src="/src/app.js"'))throw Error('Missing shared UI entry: '+path);
   const result=html.replace('href="/assets/style.css"','href="/'+releaseDir+'/style.css"').replace('src="/src/app.js"','src="/'+releaseDir+'/app.js"').replace('</head>','<meta name="homehelp-release" content="'+release+'"><link rel="preconnect" href="https://sapwfzxaflwpxliwixxn.supabase.co" crossorigin>'+moduleHints+'</head>');
-  const htmlOutput=path==='index.html'?result.replace('</head>','<link rel="preload" as="image" type="image/avif" href="/assets/professional-1fd821e8.avif" fetchpriority="high"></head>'):result;
+  const branded=path==='worker/index.html'?result.replace('name="application-name" content="HomeHelp"','name="application-name" content="HomeHelp Partner"').replace('name="apple-mobile-web-app-title" content="HomeHelp"','name="apple-mobile-web-app-title" content="HomeHelp Partner"'):result;
+  const htmlOutput=path==='index.html'?branded.replace('</head>','<link rel="preload" as="image" type="image/avif" href="/assets/professional-1fd821e8.avif" fetchpriority="high"></head>'):branded;
   await writeFile(join(output,path),htmlOutput);bytes+=Buffer.byteLength(htmlOutput);
  }else if(path==='sw.js'){
   const src=await readFile(path,'utf8');

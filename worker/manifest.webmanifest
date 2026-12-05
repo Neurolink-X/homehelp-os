@@ -1,0 +1,24 @@
+{
+  "name": "HomeHelp Partner",
+  "short_name": "HH Partner",
+  "start_url": "/worker/",
+  "display": "standalone",
+  "background_color": "#164e3b",
+  "theme_color": "#164e3b",
+  "icons": [
+    {
+      "src": "/assets/homehelp-icon-v2-192.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "/assets/homehelp-icon-v2-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any maskable"
+    }
+  ],
+  "id": "/worker/",
+  "scope": "/worker/"
+}
