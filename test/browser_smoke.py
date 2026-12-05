@@ -63,6 +63,31 @@ class Smoke(unittest.TestCase):
                 if "/auth/v1/token" in url or "/auth/v1/verify" in url: payload=dict(self.session,user=dict(self.session["user"],app_metadata={"role":state["role"]}))
                 elif "/auth/v1/user" in url: payload=dict(self.session["user"],app_metadata={"role":state["role"]})
                 else: payload={}
+            elif "/rpc/homehelp_operations_plus" in url:
+                req=r.request.post_data_json
+                action=req["action"]
+                data=req.get("payload",{})
+                if action=="orders":
+                    payload=[{"id":"b1","customer_id":"c1","email":"qa@example.com","phone":None,"address":"Fictional QA address","service_slug":"hourly-help","status":"requested","review_state":state.get("review_state","automatic"),"worker_accepted":False,"starts_at":"2027-01-01T10:00:00Z","total_paise":12000,"minutes":60,"city":"QA City","pincode":"999998"}]
+                elif action=="review_order":
+                    state["review_state"]=data["state"]
+                    payload={"ok":True}
+                elif action=="customer_directory":
+                    payload=[{"id":"c1","email":"qa@example.com","created_at":"2026-12-05T03:00:00Z","email_confirmed_at":"2026-12-05T03:00:00Z","bookings":1}]
+                elif action=="customer_details":
+                    payload={"addresses":[{"label":"Home","address":"Fictional QA address"}],"bookings":[]}
+                elif action=="hubs":
+                    payload=state.get("hubs",[])
+                elif action=="save_hub":
+                    state["hubs"]=[dict(data,id="h1",city="QA City",pincode="999998",members=0)]
+                    payload={"ok":True}
+                elif action=="performance":
+                    payload=[{"user_id":"w1","full_name":"QA Professional","city":"QA City","completed":2,"rating":5,"incentives_paise":0}]
+                elif action=="award_incentive":
+                    state["incentive"]=data
+                    payload={"ok":True}
+                elif action=="my_summary":
+                    payload={"completed":2,"reviews":1,"rating":5,"incentives_paise":5000,"hub":{"name":"QA Hub","city":"QA City","pincode":"999998","active":True},"incentives":[]}
             elif "/rpc/homehelp_booking_sync" in url:
                 req=r.request.post_data_json
                 action=req.get("action")
@@ -1331,6 +1356,37 @@ class Smoke(unittest.TestCase):
         page.get_by_role("button",name="Release visit").click()
         page.locator("#partner-visit-list").get_by_text("No assigned visits.",exact=True).wait_for()
         self.assertTrue(state["released"])
+
+    def test_operations_order_controls_and_customer_directory(self):
+        page,state=self.setup_page("super_admin",390)
+        page.goto(self.url+"/super-admin/")
+        page.locator("[data-tab=order-control]").click()
+        page.get_by_text("qa@example.com",exact=False).wait_for()
+        page.locator("[data-order-id] input").fill("Check staffing")
+        page.get_by_role("button",name="Keep waiting").click()
+        page.get_by_text("Operations: waiting",exact=False).wait_for()
+        self.assertEqual(state["review_state"],"waiting")
+        page.get_by_role("button",name="Accept for allocation").click()
+        page.get_by_text("Operations: accepted",exact=False).wait_for()
+        page.locator("[data-tab=customer-directory]").click()
+        page.get_by_role("button",name="Details & history").click()
+        page.get_by_text("Home: Fictional QA address",exact=True).wait_for()
+        page.locator("[data-tab=hubs]").click()
+        form=page.locator("[data-plus-detail] form")
+        form.locator("[name=name]").fill("QA Hub")
+        form.locator("[name=zone_id]").select_option("z1")
+        form.locator("[name=capacity]").fill("20")
+        form.locator("[name=active]").check()
+        form.get_by_role("button",name="Save hub").click()
+        page.get_by_text("QA Hub",exact=True).wait_for()
+        page.locator("[data-tab=performance]").click()
+        page.get_by_text("QA Professional",exact=True).wait_for()
+        page.locator("[name=booking_id]").fill("b1")
+        page.locator("[name=amount]").fill("50")
+        page.locator("[name=reason]").fill("QA incentive")
+        page.get_by_role("button",name="Record incentive").click()
+        page.get_by_text("Incentive recorded; payout not processed.",exact=True).wait_for()
+        self.assertEqual(state["incentive"]["amount_paise"],5000)
 
     def test_super_admin_live_allocation(self):
         page,_=self.setup_page("super_admin",390)
