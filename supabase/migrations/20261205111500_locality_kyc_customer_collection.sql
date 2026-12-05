@@ -4,8 +4,18 @@ update homehelp_private.worker_base_zones set max_metres=5000 where max_metres>5
 alter table homehelp_private.worker_base_zones drop constraint worker_base_zones_max_metres_check;
 alter table homehelp_private.worker_base_zones add constraint worker_base_zones_max_metres_check check(max_metres between 100 and 5000);
 create function homehelp_private.locality_allowed(w uuid,z uuid) returns boolean language sql stable security definer set search_path='' as $$
- select exists(select 1 from public.worker_applications a join public.zones dest on dest.id=z and dest.enabled where a.user_id=w and a.status='approved' and lower(trim(a.city))=lower(trim(dest.city)) and
- (not exists(select 1 from homehelp_private.worker_base_zones b where b.worker_id=w) or exists(select 1 from homehelp_private.worker_base_zones b join public.zones base on base.id=b.zone_id and base.enabled and lower(trim(base.city))=lower(trim(dest.city)) where b.worker_id=w and (b.zone_id=z or exists(select 1 from homehelp_private.locality_distances d where d.zone_a=least(b.zone_id,z) and d.zone_b=greatest(b.zone_id,z) and d.metres<=least(5000,b.max_metres))))))
+ select exists(
+  select 1 from public.worker_applications a
+  join homehelp_private.worker_base_zones b on b.worker_id=a.user_id
+  join public.zones base on base.id=b.zone_id and base.enabled
+  join public.zones dest on dest.id=z and dest.enabled
+  where a.user_id=w and a.status='approved'
+    and lower(trim(a.city))=lower(trim(dest.city))
+    and lower(trim(base.city))=lower(trim(dest.city))
+    and (b.zone_id=z or exists(select 1 from homehelp_private.locality_distances d
+      where d.zone_a=least(b.zone_id,z) and d.zone_b=greatest(b.zone_id,z)
+        and d.metres<=least(5000,b.max_metres)))
+ )
 $$;
 revoke all on function homehelp_private.locality_allowed(uuid,uuid) from public,anon,authenticated;
 -- Keep existing skills, shifts, attendance, overlap and compensation rules.

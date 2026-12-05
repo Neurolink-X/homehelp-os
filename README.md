@@ -209,3 +209,5 @@ A browser device may subscribe only after explicit permission. Supported push en
 
 ### Locality, approval and optional customer collection
 Registered city enforced for new offers and assignments, worker travel limit capped at 5 km. Mapped cross-PIN routes require a configured measured distance at or below the worker limit; same-PIN declared shifts do not establish actual GPS distance. Pending applications load only onboarding data, auto-refresh review status, and authorized admin or super admin can review private uploaded images. Existing manual identity verification remains possible when no photo submitted. Customer QR/UPI collection only after completion; recipient configuration is private and independently set in the database, customer submits reference, staff verify actual bank receipt or record actual cash. No payment gateway or automated payment claim. Professional payouts remain a separate ledger.
+
+A verified work-base PIN is required for every new automatic or assisted assignment. Missing base or missing cross-PIN distance fails closed. Existing completed and active visits are not rewritten.
