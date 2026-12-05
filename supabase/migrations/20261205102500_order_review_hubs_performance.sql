@@ -127,6 +127,7 @@ begin
   insert into homehelp_private.order_reviews values(target,'accepted',reason,uid,now()) on conflict(booking_id) do update set state=excluded.state,reason=excluded.reason,actor=excluded.actor,updated_at=now();
   update public.bookings set worker_id=worker,status='assigned',starts_at=st where id=b.id;
   insert into public.booking_events(booking_id,event,actor) values(b.id,'worker_accepted',uid),(b.id,'staff_assigned',uid);
+  insert into homehelp_private.staff_visit_log(booking_id,actor,action,reason) values(b.id,uid,'assign',reason);
  elsif action='staff_visit' then
   if ar<>'super_admin' then raise exception 'Super admin permission required';end if;
   target:=(payload->>'id')::uuid;state:=payload->>'state';reason:=trim(coalesce(payload->>'reason',''));
@@ -141,11 +142,11 @@ begin
    update public.bookings set status=state where id=b.id;
   else raise exception 'Invalid visit transition';end if;
   insert into public.booking_events(booking_id,event,actor) values(b.id,'staff_'||state,uid);
-  insert into homehelp_private.incidents(booking_id,title,description,severity,status,actor) values(b.id,'Staff visit update',reason,'low','resolved',uid);
+  insert into homehelp_private.staff_visit_log(booking_id,actor,action,reason) values(b.id,uid,state,reason);
  elsif action='professional_directory' then
   select coalesce(jsonb_agg(to_jsonb(x) order by x.created_at desc,x.id),'[]'::jsonb) into result from (select w.id,w.user_id,w.full_name,u.email,coalesce(p.phone,w.phone) as phone,p.address,w.city,w.status,w.created_at,w.verified_skills from public.worker_applications w join auth.users u on u.id=w.user_id left join homehelp_private.contact_profiles p on p.user_id=w.user_id where q='' or position(lower(q) in lower(w.full_name||' '||coalesce(u.email,'')||' '||coalesce(p.phone,w.phone,'')))>0 order by w.created_at desc,w.id limit 25 offset off)x;return result;
  elsif action='customer_directory' then
-  select coalesce(jsonb_agg(to_jsonb(x) order by x.created_at desc,x.id),'[]'::jsonb) into result from (select u.id,u.email,coalesce(p.phone,nullif(u.phone,'')) as phone,coalesce(p.full_name,nullif(u.raw_user_meta_data->>'full_name',''),nullif(u.raw_user_meta_data->>'name','')) as full_name,p.address,u.created_at,u.email_confirmed_at,(select count(*) from public.bookings b where b.customer_id=u.id) as bookings,(select max(b.created_at) from public.bookings b where b.customer_id=u.id) as last_booking from auth.users u left join homehelp_private.contact_profiles p on p.user_id=u.id where coalesce(u.raw_app_meta_data->>'role','customer')='customer' and (q='' or position(lower(q) in lower(coalesce(u.email,'')||' '||coalesce(u.phone,'')||' '||u.id::text))>0) order by u.created_at desc,u.id limit 25 offset off)x;return result;
+  select coalesce(jsonb_agg(to_jsonb(x) order by x.created_at desc,x.id),'[]'::jsonb) into result from (select u.id,u.email,coalesce(p.phone,nullif(u.phone,'')) as phone,coalesce(p.full_name,nullif(u.raw_user_meta_data->>'full_name',''),nullif(u.raw_user_meta_data->>'name','')) as full_name,coalesce(p.address,(select ca.address from public.customer_addresses ca where ca.user_id=u.id order by ca.created_at desc limit 1),(select bb.address from public.bookings bb where bb.customer_id=u.id order by bb.created_at desc limit 1)) as address,u.created_at,u.email_confirmed_at,(select count(*) from public.bookings b where b.customer_id=u.id) as bookings,(select max(b.created_at) from public.bookings b where b.customer_id=u.id) as last_booking from auth.users u left join homehelp_private.contact_profiles p on p.user_id=u.id where coalesce(u.raw_app_meta_data->>'role','customer')='customer' and (q='' or position(lower(q) in lower(coalesce(u.email,'')||' '||coalesce(u.phone,'')||' '||u.id::text))>0) order by u.created_at desc,u.id limit 25 offset off)x;return result;
  elsif action='customer_details' then
   target:=(payload->>'id')::uuid;
   if not exists(select 1 from auth.users u where u.id=target and coalesce(u.raw_app_meta_data->>'role','customer')='customer') then raise exception 'Customer not found';end if;
@@ -235,6 +236,9 @@ end;$$;
 ),address text not null check(length(trim(address)) between 10 and 500),updated_at timestamptz not null default now());
 alter table homehelp_private.contact_profiles enable row level security;
 revoke all on homehelp_private.contact_profiles from public,anon,authenticated;
+create table homehelp_private.staff_visit_log(id bigint generated always as identity primary key,booking_id uuid not null references public.bookings(id),actor uuid not null references auth.users(id),action text not null,reason text not null check(length(reason) between 3 and 500),created_at timestamptz not null default now());
+alter table homehelp_private.staff_visit_log enable row level security;
+revoke all on homehelp_private.staff_visit_log from public,anon,authenticated;
 create table homehelp_private.order_reviews(booking_id uuid primary key references public.bookings(id),state text not null check(state in ('accepted','waiting','declined')),reason text not null check(length(reason)<=500),actor uuid not null references auth.users(id),updated_at timestamptz not null default now());
 create table homehelp_private.hubs(id uuid primary key default gen_random_uuid(),name text not null check(length(trim(name)) between 2 and 100),zone_id uuid not null references public.zones(id),capacity integer not null check(capacity between 1 and 5000),active boolean not null default false,unique(name,zone_id));
 create table homehelp_private.hub_members(worker_id uuid primary key references auth.users(id),hub_id uuid not null references homehelp_private.hubs(id),assigned_at timestamptz not null default now());
@@ -715,3 +719,12 @@ begin
    'offers',coalesce((select jsonb_agg(to_jsonb(q) order by q.created_at desc) from (select o.id,o.booking_id,o.state,o.created_at,o.responded_at,o.expires_at,b.service_slug,b.status as booking_status,z.city,z.pincode,w.full_name,o.method,o.distance_metres from homehelp_private.booking_offers o join public.bookings b on b.id=o.booking_id join public.zones z on z.id=b.zone_id join public.worker_applications w on w.user_id=o.worker_id order by o.created_at desc limit 50)q),'[]'::jsonb)) into result;return result;
  else raise exception 'Unknown booking sync action';end if;
 end;$$;
+
+-- Restrict legacy direct worker reads to active, confirmed visits. Completed history uses the redacted worker RPC.
+create function homehelp_private.worker_booking_visible(booking uuid,worker uuid,visit_status text) returns boolean
+language sql stable security definer set search_path='' as $$
+ select worker=auth.uid() and visit_status in ('assigned','en_route','in_progress') and exists(select 1 from public.worker_applications w where w.user_id=worker and w.status='approved' and w.kyc_verified and w.training_verified) and coalesce((select d.accepted_at is not null from homehelp_private.dispatch_attempts d where d.booking_id=booking and d.worker_id=worker order by d.id desc limit 1),true)
+$$;
+revoke all on function homehelp_private.worker_booking_visible(uuid,uuid,text) from public,anon,authenticated;
+grant execute on function homehelp_private.worker_booking_visible(uuid,uuid,text) to authenticated;
+alter policy booking_read on public.bookings using(customer_id=(select auth.uid()) or (select homehelp_private.current_role()) in ('admin','super_admin') or homehelp_private.worker_booking_visible(id,worker_id,status));
