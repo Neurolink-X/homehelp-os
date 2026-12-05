@@ -322,10 +322,13 @@ html:not(.installed-app) .app-location-row button{min-height:40px}
  grid-template-columns:minmax(0,.95fr) minmax(0,1.05fr);gap:12px;
 }
 .home-quick .home-portrait,.installed-app .home-quick .home-portrait{
- width:100%;max-width:460px;aspect-ratio:4/5;border-radius:12px;align-self:center;
+ width:100%;max-width:460px;aspect-ratio:4/5;border-radius:0;align-self:center;background:transparent;box-shadow:none;
 }
-.home-quick .home-portrait picture{-webkit-mask-image:none;mask-image:none}
-.home-quick .home-portrait .hero-img{object-fit:contain;object-position:center}
+.home-quick .home-portrait picture,.installed-app .home-quick .home-portrait picture{
+ -webkit-mask-image:linear-gradient(to right,transparent 0%,#000 13%,#000 92%,transparent 100%);
+ mask-image:linear-gradient(to right,transparent 0%,#000 13%,#000 92%,transparent 100%);
+}
+.home-quick .home-portrait .hero-img{object-fit:contain;object-position:center;background:transparent}
 @media(max-width:600px){
  .home-quick,.installed-app .home-quick{margin:8px 0 14px;padding:0}
  .home-quick .home-hero-grid,.installed-app .home-quick .home-hero-grid{padding:12px;gap:10px 8px;border-radius:14px;grid-template-columns:minmax(0,.92fr) minmax(0,1.08fr)}
@@ -341,4 +344,17 @@ html:not(.installed-app) .app-location-row button{min-height:40px}
  .home-quick .home-hero-grid,.installed-app .home-quick .home-hero-grid{padding:10px;gap:8px 6px}
  .home-quick .home-hero-grid .home-welcome h1,.installed-app .home-quick .home-hero-grid .home-welcome h1{font-size:21px}
  .home-quick .home-hero-grid .home-welcome p,.installed-app .home-quick .home-hero-grid .home-welcome p{font-size:12px}
+}
+
+/* Compact support actions: equal weight, quiet contact number and accessible targets. */
+#footer .footer-contact{grid-template-columns:repeat(3,minmax(0,1fr));gap:6px;padding:8px 0 12px}
+#footer .footer-contact h3{margin:0 0 2px;font-size:15px;text-transform:none}
+#footer .footer-contact>div{grid-column:1/-1}
+#footer .footer-contact>div p{font-size:12px;line-height:1.4}
+#footer .footer-contact a.footer-contact-card{display:flex;flex-direction:row;align-items:center;justify-content:center;gap:5px;min-height:44px;padding:6px;line-height:1.25;text-align:center;font-size:12px;font-weight:600;border-radius:9px;background:#202822}
+#footer .footer-contact .contact-icon{background:transparent;flex:0 0 20px;height:20px;font-size:16px}
+#footer .footer-contact .footer-contact-meta{grid-column:1/-1;color:#b9c3bc;font-size:12px;font-weight:400;margin:1px 0 0}
+@media(max-width:600px){
+ #footer .footer-contact a.footer-contact-card{flex-direction:column;gap:2px;min-height:54px;padding:5px 2px;font-size:11px}
+ #footer .footer-contact .contact-icon{flex:0 0 auto;width:18px;height:18px}
 }

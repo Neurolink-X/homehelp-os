@@ -21,7 +21,7 @@ def fetch(url, headers=None):
 
 def main():
     release = None
-    for route in ("/", "/services/", "/cities/", "/book/"):
+    for route in ("/", "/services/", "/cities/", "/book/", "/cart/", "/account/", "/faq/", "/how-it-works/", "/support/", "/professionals/", "/locality/", "/privacy/", "/terms/", "/cancellation/", "/worker/", "/admin/", "/super-admin/"):
         html = fetch(BASE + route).decode("utf-8")
         marker = re.search(r'name="homehelp-release" content="([0-9a-f]{24})"', html)
         assert marker, f"Missing release marker: {route}"
@@ -35,7 +35,7 @@ def main():
     match = re.search(r"const KEY\s*=\s*['\"](sb_publishable_[A-Za-z0-9_-]+)['\"]", Path("src/api.js").read_text())
     assert match, "Missing public API configuration"
     headers = {"apikey": match.group(1), "Accept": "application/json"}
-    for query in ("services?select=slug&active=eq.true&limit=1", "zones?select=pincode&enabled=eq.true&limit=1"):
+    for query in ("services?select=slug&active=eq.true&limit=1", "zones?select=pincode&enabled=eq.true&limit=1", "service_prices?select=zone_id,service_slug,price_paise&limit=1", "peak_prices?select=zone_id,service_slug&limit=1", "public_testimonials?select=rating,comment&limit=1", "public_service_ratings?select=service_slug&limit=1"):
         rows = json.loads(fetch(f"{BACKEND}/rest/v1/{query}", headers))
         assert isinstance(rows, list), "Unexpected public API response"
     print("Production HTML, release assets and public backend checks passed. No writes performed.")
