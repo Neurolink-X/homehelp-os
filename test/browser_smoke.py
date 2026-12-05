@@ -49,7 +49,7 @@ class Smoke(unittest.TestCase):
         page.on("pageerror",lambda e: errors.append(str(e)))
         self.addCleanup(lambda: self.assertEqual(errors,[]))
         self.session={"access_token":"fixture-token","refresh_token":"fixture-refresh","expires_at":4102444800,"user":{"id":"00000000-0000-0000-0000-000000000001","app_metadata":{"role":role or "customer"}}}
-        state={"bookings":[],"operations":[],"auth":[],"role":role or "customer","price_requests":[]}
+        state={"bookings":[],"operations":[],"auth":[],"role":role or "customer","price_requests":[],"support":[]}
         def route(r):
             url=r.request.url
             method=r.request.method
@@ -63,6 +63,19 @@ class Smoke(unittest.TestCase):
                 if "/auth/v1/token" in url or "/auth/v1/verify" in url: payload=dict(self.session,user=dict(self.session["user"],app_metadata={"role":state["role"]}))
                 elif "/auth/v1/user" in url: payload=dict(self.session["user"],app_metadata={"role":state["role"]})
                 else: payload={}
+            elif "/rpc/homehelp_worker_offer" in url:
+                action=r.request.post_data_json.get("action")
+                if action=="customer_list":
+                    payload=[dict(x,status="worker_accepted" if x.get("status")=="assigned" else x.get("status")) for x in state["bookings"]]
+                elif action=="list" and role=="professional" and not state.get("offer_declined"):
+                    payload=[{"id":"offer1","service_slug":"hourly-help","minutes":60,"starts_at":"2027-01-01T10:00:00Z","task_slugs":[],"city":"QA City","pincode":"999998","expires_at":"2027-01-01T09:00:00Z","earning_paise":7000}]
+                elif action=="decline":
+                    state["offer_declined"]=True
+                    payload={"ok":True}
+                elif action=="accept":
+                    state["offer_accepted"]=True
+                    payload={"ok":True}
+                else: payload=[]
             elif "/rpc/homehelp_locality_dispatch" in url:
                 action=r.request.post_data_json.get("action")
                 payload={"zones":[],"workers":[],"distances":[]} if action=="config" else [] if action in ("recovery","history") else {"ok":True}
@@ -99,6 +112,10 @@ class Smoke(unittest.TestCase):
                     body=r.request.post_data_json
                     state["bookings"].append(dict(body,id="b1",status="requested",total_paise=12000))
                 payload=state["bookings"]
+            elif "/rest/v1/support_tickets" in url:
+                if method=="POST":
+                    state["support"].append(dict(r.request.post_data_json,id="ticket1",status="open",created_at="2026-12-05T03:00:00Z"))
+                payload=state["support"]
             elif "/rest/v1/worker_applications" in url and role in ("admin","super_admin","professional"):
                 payload=[{"id":"w1","full_name":"QA Professional","city":"QA City","skills":"Household help","status":"approved" if role=="professional" else "pending","verified_skills":[]}]
             r.fulfill(status=200,headers=headers,body=json.dumps(payload))
@@ -400,6 +417,85 @@ class Smoke(unittest.TestCase):
                     self.assertGreaterEqual(btn.bounding_box()["height"],44)
                 self.assertTrue(page.evaluate("document.documentElement.scrollWidth <= innerWidth + 1"))
             self.assertEqual(legacy,[])
+
+    def test_estimated_city_price_switch(self):
+        page,_=self.setup_page()
+        page.goto(self.url)
+        page.locator("#estimate-city").select_option("Mumbai")
+        page.locator("[data-service-price=hourly-help]").get_by_text("Est. ₹119.00 · Mumbai").wait_for()
+        page.locator("#estimate-city").select_option("Kanpur")
+        page.locator("[data-service-price=hourly-help]").get_by_text("Est. ₹89.00 · Kanpur").wait_for()
+        page.goto(self.url+"/services/hourly-help/")
+        page.locator("#detail-price").get_by_text("Est. ₹159.00",exact=False).wait_for()
+        self.assertIn("booking not confirmed",page.locator("#detail-price").inner_text())
+        self.assertEqual(page.locator("#estimate-city").input_value(),"Kanpur")
+
+    def test_assisted_request_and_contact(self):
+        page,state=self.setup_page("customer",320)
+        page.goto(self.url+"/book/?mode=scheduled&service=bathroom")
+        page.locator("#assist-booking").wait_for()
+        page.locator("#assist-booking").click()
+        form=page.locator("#assisted-form")
+        form.wait_for()
+        self.assertEqual(form.locator("[name=service_slug]").input_value(),"bathroom")
+        self.assertEqual(form.locator("[name=mode]").input_value(),"scheduled")
+        form.locator("[name=city]").fill("Kanpur")
+        form.locator("[name=pincode]").fill("208021")
+        form.locator("[name=phone]").fill("9999999999")
+        form.locator("[name=consent]").check()
+        form.get_by_role("button",name="Send service inquiry").click()
+        page.get_by_role("heading",name="Request received").wait_for()
+        self.assertEqual(len(state["support"]),1)
+        self.assertEqual(len(state["bookings"]),0)
+        self.assertIn("208021",state["support"][0]["subject"])
+        page.get_by_role("link",name="View support requests").click()
+        page.locator("#support-history").get_by_text("Assisted visit",exact=False).wait_for()
+        self.assertTrue(page.locator('a[href="tel:+919889305803"]').count()>0)
+        self.assertTrue(page.locator('a[href="mailto:neurolinkx1@gmail.com"]').count()>0)
+        self.assertTrue(page.evaluate("document.documentElement.scrollWidth <= innerWidth + 1"))
+        guest,_=self.setup_page()
+        guest.goto(self.url+"/support/?assist=1")
+        guest.locator("#login").wait_for()
+        self.assertTrue(guest.locator('a[href="tel:+919889305803"]').count()>0)
+        self.assertEqual(guest.locator("#assisted-form").count(),0)
+
+    def test_static_public_seo_without_javascript(self):
+        ctx=self.browser.new_context(java_script_enabled=False,viewport={"width":320,"height":844})
+        self.addCleanup(ctx.close)
+        page=ctx.new_page()
+        for route in ("/","/services/","/services/bathroom/","/cities/","/support/","/how-it-works/"):
+            page.goto(self.url+route)
+            self.assertTrue(page.locator("main h1").inner_text().strip())
+            self.assertIn("index, follow",page.locator('meta[name="robots"]').get_attribute("content"))
+            self.assertEqual(page.locator('link[rel="canonical"]').get_attribute("href"),"https://homehelp-os.vercel.app"+route)
+            self.assertEqual(page.locator("main .loading").count(),0)
+            self.assertTrue(page.evaluate("document.documentElement.scrollWidth <= innerWidth + 1"))
+        for route in ("/account/","/worker/","/admin/","/super-admin/","/book/","/cart/"):
+            page.goto(self.url+route)
+            self.assertIn("noindex",page.locator('meta[name="robots"]').get_attribute("content"))
+
+    def test_customer_live_visit_confirmation(self):
+        page,state=self.setup_page("customer",390)
+        state["bookings"].append({"id":"b-live","service_slug":"hourly-help","status":"requested","starts_at":"2027-01-01T10:00:00Z","total_paise":12000,"mode":"scheduled"})
+        page.goto(self.url+"/account/")
+        panel=page.locator("#live-booking-status")
+        panel.get_by_text("confirmation pending",exact=False).wait_for()
+        state["bookings"][0]["status"]="assigned"
+        panel.get_by_role("button",name="Refresh").click()
+        panel.get_by_text("Professional accepted",exact=False).wait_for()
+        self.assertEqual(page.locator("#bookings .record").count(),1)
+
+    def test_worker_voluntary_offer(self):
+        page,state=self.setup_page("professional",320)
+        page.goto(self.url+"/worker/")
+        panel=page.locator("#worker-offers")
+        panel.get_by_role("button",name="Decline").wait_for()
+        self.assertIn("QA City",panel.inner_text())
+        self.assertIn("70.00",panel.inner_text())
+        panel.get_by_role("button",name="Decline").click()
+        panel.get_by_text("No new offers",exact=False).wait_for()
+        self.assertTrue(state["offer_declined"])
+        self.assertEqual(len(state["bookings"]),0)
 
     def test_approved_responsive_hero(self):
         for width in (320,390,768,1024,1440):
