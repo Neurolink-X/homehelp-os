@@ -119,6 +119,9 @@ class Smoke(unittest.TestCase):
             elif "/rest/v1/bookings" in url:
                 if method=="POST":
                     body=r.request.post_data_json
+                    if state.get("booking_failure")=="empty_receipt":
+                        r.fulfill(status=200,headers=headers,body="[]")
+                        return
                     state["bookings"].append(dict(body,id="b1",status="requested",total_paise=12000))
                 payload=state["bookings"]
             elif "/rest/v1/locality_requests" in url:
@@ -204,6 +207,43 @@ class Smoke(unittest.TestCase):
             page.goto(link)
             page.locator("#add").wait_for()
             self.assertTrue(page.evaluate("document.documentElement.scrollWidth <= innerWidth + 1"),link)
+
+    def test_hourly_cart_retains_visit_and_duration(self):
+        page,state=self.setup_page(width=390)
+        page.goto(self.url+"/services/hourly-help/")
+        page.locator("#locality-pin").fill("999998")
+        page.locator("#locality-check button").click()
+        page.locator("#add").get_by_text("Add to cart").wait_for()
+        page.locator("#add").click()
+        page.locator("#cart-continue").get_by_text("Continue to checkout").wait_for()
+        page.goto(self.url+"/services/bathroom/")
+        page.locator("#add").get_by_text("Add to cart").wait_for()
+        page.locator("#add").click()
+        page.locator("#cart-continue").get_by_text("Continue to checkout").wait_for()
+        self.assertEqual(page.evaluate("JSON.parse(sessionStorage.getItem('homehelp-cart'))"),{"service":"hourly-help","minutes":60,"tasks":["bathroom"]})
+        page.locator('[data-remove="bathroom"]').click()
+        page.locator("#cart-continue").get_by_text("Continue to checkout").wait_for()
+        self.assertEqual(page.evaluate("JSON.parse(sessionStorage.getItem('homehelp-cart'))"),{"service":"hourly-help","minutes":60,"tasks":[]})
+        self.assertEqual(len(state["bookings"]),0)
+
+    def test_unconfirmed_booking_receipt_retains_draft(self):
+        page,state=self.setup_page("customer",390)
+        page.goto(self.url+"/book/")
+        page.locator("#checkout-pin").fill("999998")
+        page.locator("#check-booking-pin").click()
+        page.locator("#price").get_by_text("₹120.00",exact=False).wait_for()
+        page.locator("#booking textarea[name=address]").fill("Fictional QA address for receipt test")
+        page.on("dialog",lambda d:d.accept())
+        state["booking_failure"]="empty_receipt"
+        page.locator("#submit").click()
+        page.locator("#status").get_by_text("Booking receipt could not be confirmed",exact=False).wait_for()
+        self.assertEqual(len(state["bookings"]),0)
+        self.assertEqual(page.locator("#booking textarea[name=address]").input_value(),"Fictional QA address for receipt test")
+        self.assertTrue(page.url.endswith("/book/"))
+        state["booking_failure"]=None
+        page.locator("#submit").click()
+        page.wait_for_url("**/account/?received=*")
+        self.assertEqual(len(state["bookings"]),1)
 
     def test_customer_cart_checkout(self):
         page,state=self.setup_page()
@@ -502,6 +542,26 @@ class Smoke(unittest.TestCase):
         page.locator("#install-help").wait_for()
         page.get_by_role("button",name="Close").click()
 
+    def test_installed_responsive_customer_routes(self):
+        routes=["/","/services/","/services/hourly-help/","/services/fridge/","/cart/","/book/","/account/","/cities/","/locality/","/support/","/support/?callback=1","/support/?assist=1","/professionals/","/how-it-works/","/faq/","/privacy/","/terms/","/cancellation/"]
+        for width,height in ((320,568),(360,640),(390,844),(430,932),(844,390),(768,1024),(1024,768),(1440,900)):
+            page,_=self.setup_page(width=width)
+            page.set_viewport_size({"width":width,"height":height})
+            page.add_init_script("Object.defineProperty(navigator,'standalone',{get:()=>true})")
+            for route in routes:
+                page.goto(self.url+route)
+                page.locator(".app-bottom-nav").wait_for()
+                page.locator("main .wrap").wait_for()
+                if route=="/book/":
+                    page.locator("#booking").wait_for()
+                self.assertTrue(page.evaluate("document.documentElement.scrollWidth<=innerWidth+1"),(width,height,route))
+                nav=page.locator(".app-bottom-nav").bounding_box()
+                self.assertGreaterEqual(nav["y"],0,(width,height,route))
+                self.assertLessEqual(abs(nav["y"]+nav["height"]-height),2,(width,height,route))
+                for link in page.locator(".app-bottom-nav a").all():
+                    box=link.bounding_box()
+                    self.assertGreaterEqual(box["height"],44,(width,height,route))
+
     def test_responsive_staff_tabs(self):
         for width in (320,768,1440):
             page,_=self.setup_page("super_admin",width)
@@ -517,7 +577,7 @@ class Smoke(unittest.TestCase):
                     self.assertTrue(panel.inner_text().strip(),(width,tab))
                 else:
                     page.locator("#ops-view").wait_for()
-                    page.locator("#ops-view > p[role=status]").wait_for(state="detached")
+                    page.locator("#ops-view [data-skeleton]").wait_for(state="detached")
                     self.assertNotIn("Unable to load this module",page.locator("#ops-view").inner_text(),(width,tab))
                 self.assertTrue(page.evaluate("document.documentElement.scrollWidth <= innerWidth + 1"),(width,tab))
             worker,_=self.setup_page("professional",width)
