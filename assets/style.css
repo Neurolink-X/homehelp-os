@@ -368,3 +368,11 @@ html:not(.installed-app) .app-location-row button{min-height:40px}
 .partner-tools{margin-top:14px;border-top:1px solid #dbe6de;padding-top:10px;display:flex;gap:8px;flex-wrap:wrap}.partner-tools h2,.partner-tools p{flex-basis:100%;margin:4px 0}.partner-tools .chip{min-height:44px}
 .partner-entry{text-align:center}.partner-workspace #partner-registration{max-width:620px;margin-inline:auto}
 @media(max-width:360px){.partner-nav a{font-size:12px}.partner-progress li{gap:6px;font-size:13px}}
+
+/* Recruitment landing: responsive, lightweight local photography. */
+.partner-language{display:flex;gap:8px;justify-content:flex-end;padding:8px 0 12px}.partner-language .chip{min-height:44px}.partner-language .chip[aria-pressed=true]{background:#075c40;color:white;border-color:#075c40}
+.partner-recruit-hero{display:grid;grid-template-columns:minmax(0,1.15fr) minmax(0,.85fr);align-items:center;gap:20px;padding:20px;border-radius:22px;background:linear-gradient(145deg,#e5f4eb,#f7fbf8)}
+.partner-recruit-hero h1{font-size:clamp(27px,4vw,48px);line-height:1.15;margin:8px 0;color:#154735}.partner-recruit-hero p{line-height:1.6;color:#385b4e}.partner-recruit-hero img{display:block;width:min(100%,320px);height:auto;justify-self:center;border-radius:16px}
+.partner-benefits{margin:18px 0}.partner-benefits .steps{gap:8px}.partner-benefits .steps article{padding:12px}.partner-benefits h2{font-size:23px}.partner-join-steps{display:grid;gap:8px;padding-left:24px;line-height:1.5}
+.partner-faq h3{margin:18px 0 8px;color:#194d37}.partner-faq details{margin-bottom:8px}.partner-faq summary{line-height:1.5}.partner-safety-link{border-color:#ab6a35}.partner-shift-presets{padding:8px}
+@media(max-width:600px){.partner-recruit-hero{grid-template-columns:minmax(0,1fr);gap:12px;padding:14px}.partner-recruit-hero img{grid-row:1;width:min(100%,230px);max-height:235px;object-fit:cover;object-position:center 25%}.partner-benefits .steps{grid-template-columns:1fr}.partner-recruit-hero .actions{gap:6px}.partner-language{justify-content:center}}
