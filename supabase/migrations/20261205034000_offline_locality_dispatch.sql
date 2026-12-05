@@ -189,3 +189,43 @@ declare b public.bookings%rowtype; candidate uuid; n int:=0; chosen_distance int
  end;
  end loop; return n;
 end; $function$;
+
+-- Cover foreign keys flagged by production performance advisor; retain existing indexes.
+create index if not exists hh_attendance_actor_fk_idx on homehelp_private.attendance(actor);
+create index if not exists hh_campaigns_actor_fk_idx on homehelp_private.campaigns(actor);
+create index if not exists hh_crm_notes_author_fk_idx on homehelp_private.crm_notes(author);
+create index if not exists hh_employee_permissions_updated_by_fk_idx on homehelp_private.employee_permissions(updated_by);
+create index if not exists hh_expenses_actor_fk_idx on homehelp_private.expenses(actor);
+create index if not exists hh_incidents_actor_fk_idx on homehelp_private.incidents(actor);
+create index if not exists hh_incidents_booking_id_fk_idx on homehelp_private.incidents(booking_id);
+create index if not exists hh_notifications_actor_fk_idx on homehelp_private.notifications(actor);
+create index if not exists hh_referral_attributions_campaign_id_fk_idx on homehelp_private.referral_attributions(campaign_id);
+create index if not exists hh_referral_attributions_inviter_fk_idx on homehelp_private.referral_attributions(inviter);
+create index if not exists hh_booking_events_actor_fk_idx on public.booking_events(actor);
+create index if not exists hh_customer_addresses_zone_id_fk_idx on public.customer_addresses(zone_id);
+create index if not exists hh_customer_preferences_default_address_id_fk_idx on public.customer_preferences(default_address_id);
+create index if not exists hh_operations_audit_actor_fk_idx on public.operations_audit(actor);
+create index if not exists hh_peak_prices_service_slug_fk_idx on public.peak_prices(service_slug);
+create index if not exists hh_professional_pay_rules_service_slug_fk_idx on public.professional_pay_rules(service_slug);
+create index if not exists hh_service_prices_service_slug_fk_idx on public.service_prices(service_slug);
+create index if not exists hh_dispatch_requested_idx on public.bookings(starts_at,id) where status='requested';
+create index if not exists hh_dispatch_assigned_idx on public.bookings(worker_id,starts_at) where status in ('assigned','en_route','in_progress');
+create index if not exists hh_dispatch_recovery_due_idx on homehelp_private.dispatch_recovery(next_retry_at);
+create index if not exists hh_dispatch_attempt_worker_idx on homehelp_private.dispatch_attempts(worker_id);
+create index if not exists hh_dispatch_declines_worker_idx on homehelp_private.dispatch_declines(worker_id);
+create index if not exists hh_worker_base_zone_idx on homehelp_private.worker_base_zones(zone_id);
+create index if not exists hh_locality_distance_zone_b_idx on homehelp_private.locality_distances(zone_b);
+
+-- Preserve identical access rules, but evaluate one SELECT policy per authenticated role.
+alter policy public_zones on public.zones to anon;
+alter policy super_admin_zones on public.zones using(enabled or (select homehelp_private."current_role"())='super_admin');
+alter policy active_tariffs on public.service_prices to anon;
+alter policy admin_tariff_read on public.service_prices using(
+ (select homehelp_private."current_role"())='super_admin' or
+ (enabled and exists(select 1 from public.zones z where z.id=service_prices.zone_id and z.enabled)
+ and exists(select 1 from public.services s where s.slug=service_prices.service_slug and s.active)));
+alter policy public_peak_read on public.peak_prices to anon;
+alter policy admin_peak_read on public.peak_prices using(
+ (select homehelp_private."current_role"())='super_admin' or
+ (enabled and exists(select 1 from public.zones z where z.id=peak_prices.zone_id and z.enabled)
+ and exists(select 1 from public.services s where s.slug=peak_prices.service_slug and s.active)));
