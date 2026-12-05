@@ -24,6 +24,7 @@ const safeMessages=new Map([
  ['Booking can no longer be changed','This visit can no longer be changed.'],
  ['Assigned professional required','This visit is no longer assigned to you. Refresh your visits.'],
  ['Invalid status transition','This visit has changed. Refresh before continuing.'],
+ ['Accept the visit before marking it en route','Accept this visit before starting travel.'],
  ['Authentication required','Please sign in to continue.'],
  ['Not authorized','You do not have permission for this action.'],
  ['Admin permission required','You do not have permission for this action.'],
