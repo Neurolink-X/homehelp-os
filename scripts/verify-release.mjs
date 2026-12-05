@@ -51,3 +51,6 @@ console.log('Verified all generated HTML internal links.');
 
 const partnerManifest=JSON.parse(await readFile('dist/worker/manifest.webmanifest','utf8'));
 if(partnerManifest.id!=='/worker/'||partnerManifest.scope!=='/worker/'||partnerManifest.start_url!=='/worker/'||partnerManifest.name!=='HomeHelp Partner')throw Error('Partner app identity mismatch');
+
+const legacyModules=await readdir('dist/src');if(legacyModules.length!==1||legacyModules[0]!=='app.js')throw Error('Duplicate legacy modules published');
+if((await stat('dist/src/app.js')).size>256||(await stat('dist/assets/style.css')).size>256)throw Error('Legacy asset shims exceed budget');
