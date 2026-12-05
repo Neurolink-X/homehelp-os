@@ -26,3 +26,5 @@ html{scrollbar-gutter:stable}body{overflow-wrap:anywhere}.wrap{width:min(1440px,
 @media(max-width:360px){.wrap{width:calc(100% - 20px)}.home-quick{padding:10px}.home-welcome h1{font-size:24px}.home-welcome{grid-template-columns:minmax(0,1.1fr) minmax(0,.9fr)}.home-trust .steps{grid-template-columns:minmax(0,1fr)}.home-trust .steps article{padding:12px}.quick-book{padding:9px}.quick-book small{font-size:11px}.nav-actions a{font-size:13px}.footer{grid-template-columns:minmax(0,1fr)}.footer>div:first-child{grid-column:auto}.locality-picker .btn{padding:9px;font-size:12px}.section-head{flex-wrap:wrap}}
 
 .home-install-row{display:flex;align-items:center;gap:12px;margin:12px 0 18px}.home-install-row>small{color:var(--muted);font-size:12px;line-height:1.35}.home-install-row .install-app{flex-shrink:0}@media(max-width:360px){.home-install-row{align-items:flex-start;gap:8px}.home-install-row>small{font-size:11px}.home-install-row .install-app{padding:8px;gap:6px}}
+
+:root{--homehelp-ui-contract:3}
