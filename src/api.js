@@ -57,7 +57,7 @@ async function request(path,opts={},token){
  for(let attempt=0;attempt<2;attempt++){
   let response,raw;
   try{
-   response=await fetch(BASE+path,{...opts,headers:{apikey:KEY,...(token&&token!==KEY?{Authorization:'Bearer '+token}:{}),'Content-Type':'application/json',...(opts.headers||{})},signal:AbortSignal.timeout(isRead?6000:12000)});
+   response=await fetch(BASE+path,{...opts,headers:{apikey:KEY,...(token&&token!==KEY?{Authorization:'Bearer '+token}:{}),...(opts.body!==undefined?{'Content-Type':'application/json'}:{}),...(opts.headers||{})},signal:AbortSignal.timeout(isRead?6000:12000)});
    raw=await response.text();
   }catch{
    if(isRead&&attempt===0&&(typeof navigator==='undefined'||navigator.onLine!==false)){await new Promise(resolve=>setTimeout(resolve,300));continue;}
@@ -139,7 +139,19 @@ async function token(){
  return session.access_token;
 }
 const inflightReads=new Map();
-export async function read(table,query='select=*'){const access=await token(),path='/rest/v1/'+table+'?'+query,key=access+'|'+path;if(inflightReads.has(key))return inflightReads.get(key);const pending=request(path,{},access).finally(()=>inflightReads.delete(key));inflightReads.set(key,pending);return pending;}
+function dedupRead(table,query,access){
+ const path='/rest/v1/'+table+'?'+query,key=access+'|'+path;
+ if(inflightReads.has(key))return inflightReads.get(key);
+ const pending=request(path,{},access).finally(()=>inflightReads.delete(key));
+ inflightReads.set(key,pending);return pending;
+}
+export async function read(table,query='select=*'){return dedupRead(table,query,await token());}
+// Public browsing never waits for private account refresh. Database RLS still governs all rows.
+const publicTables=new Set(['services','zones','service_prices','peak_prices','public_testimonials']);
+export function readPublic(table,query='select=*'){
+ if(!publicTables.has(table))return Promise.reject(Error('Public read not permitted.'));
+ return dedupRead(table,query,KEY);
+}
 export async function insert(table,body){if(!session)throw new Error('Please sign in first.');return request('/rest/v1/'+table,{method:'POST',headers:{Prefer:'return=representation'},body:JSON.stringify(body)},await token())}
 
 export async function operation(action,target=null,value=null,payload={}){if(!session)throw new Error('Please sign in first.');return request('/rest/v1/rpc/homehelp_operation',{method:'POST',body:JSON.stringify({action,target,value,payload})},await token());}
