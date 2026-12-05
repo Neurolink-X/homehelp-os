@@ -51,5 +51,18 @@ if exists(select 1 from public.bookings where id=b) then raise exception 'Comple
 if not exists(select 1 from jsonb_array_elements(public.homehelp_booking_sync('worker')) r where r->>'id'=b::text and r->>'status'='completed' and r->>'address' is null) then raise exception 'Redacted history missing';end if;
 execute 'reset role';
 if not exists(select 1 from public.professional_earnings where booking_id=b and worker_id=w) then raise exception 'Completion earnings missing';end if;
+-- Verify settlement uniqueness and protected worker hold.
+perform set_config('request.jwt.claims',jsonb_build_object('sub',a,'role','authenticated')::text,true);execute 'set local role authenticated';
+perform public.homehelp_partner_control('record_payment',jsonb_build_object('booking_id',b,'amount_paise',7000,'reference','QA-TRANSFER-ONLY','confirmed',true));
+denied:=false;begin perform public.homehelp_partner_control('record_payment',jsonb_build_object('booking_id',b,'amount_paise',7000,'reference','QA-DUPLICATE-ONLY','confirmed',true));exception when others then denied:=true;end;if not denied then raise exception 'Duplicate payment allowed';end if;
+perform public.homehelp_partner_control('suspend',jsonb_build_object('worker_id',w,'reason','Fictional QA suspension'));
+perform set_config('request.jwt.claims',jsonb_build_object('sub',w,'role','authenticated')::text,true);
+if not (public.homehelp_partner_control('my_status')->>'suspended')::boolean then raise exception 'Suspension not visible';end if;
+if not exists(select 1 from jsonb_array_elements(public.homehelp_partner_control('my_status')->'payments') r where r->>'paid_paise'='7000') then raise exception 'Payment not visible';end if;
+denied:=false;begin perform public.homehelp_partner_control('settlements');exception when others then denied:=true;end;if not denied then raise exception 'Worker read staff settlements';end if;
+perform set_config('request.jwt.claims',jsonb_build_object('sub',a,'role','authenticated')::text,true);
+perform public.homehelp_partner_control('reinstate',jsonb_build_object('worker_id',w,'reason','Fictional QA review'));
+execute 'reset role';
+if not exists(select 1 from public.worker_applications where user_id=w and status='pending' and not kyc_verified) then raise exception 'Reinstatement did not require review';end if;
 end;$$;
 rollback;
