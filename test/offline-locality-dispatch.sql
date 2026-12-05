@@ -1,6 +1,6 @@
 -- Run only against a disposable/staging database with proposed migration applied.
 BEGIN;
-create function homehelp_private.test_dispatch_failure() returns trigger language plpgsql as $ begin if new.status='assigned' and new.id::text=current_setting('homehelp.test_failed_booking',true) then raise exception 'Synthetic failure'; end if; return new; end; $;
+create function homehelp_private.test_dispatch_failure() returns trigger language plpgsql as $testtrigger$ begin if new.status='assigned' and new.id::text=current_setting('homehelp.test_failed_booking',true) then raise exception 'Synthetic failure'; end if; return new; end; $testtrigger$;
 create trigger zz_test_dispatch_failure before update on public.bookings for each row execute function homehelp_private.test_dispatch_failure();
 do $test$
 declare c uuid:=gen_random_uuid(); w1 uuid:=gen_random_uuid(); w2 uuid:=gen_random_uuid(); w3 uuid:=gen_random_uuid(); za uuid:=gen_random_uuid(); zb uuid:=gen_random_uuid(); zc uuid:=gen_random_uuid(); bid uuid:=gen_random_uuid(); other_bid uuid:=gen_random_uuid(); chosen uuid; rejected boolean:=false;
