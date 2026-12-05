@@ -370,6 +370,23 @@ class Smoke(unittest.TestCase):
         page.locator("#mode").select_option("recurring")
         self.assertFalse(page.locator("#coupon-area").is_visible())
 
+    def test_signed_in_saved_address_sets_service_area(self):
+        page,state=self.setup_page("customer",390)
+        page.add_init_script("Object.defineProperty(navigator,'standalone',{get:()=>true})")
+        page.goto(self.url)
+        page.locator("#location-saved-address").wait_for()
+        self.assertIn("Home · QA City · 999998",page.locator("#location-saved-address").inner_text())
+        page.locator("#location-saved-address").select_option("999998")
+        page.locator(".locality-picker.location-collapsed").wait_for()
+        self.assertIn("999998",page.locator("#app-location-label").inner_text())
+        self.assertNotIn("Fictional saved address",page.locator("main").inner_text())
+        page.goto(self.url+"/book/")
+        page.locator("#price").get_by_text("₹120.00",exact=False).wait_for()
+        self.assertEqual(page.locator("#checkout-pin").input_value(),"999998")
+        self.assertEqual(page.locator("#booking-zone").input_value(),"z1")
+        self.assertEqual(page.locator("#booking textarea[name=address]").input_value(),"")
+        self.assertEqual(len(state["bookings"]),0)
+
     def test_installed_opening_address_and_shared_local_prices(self):
         page,state=self.setup_page(width=390)
         page.add_init_script("Object.defineProperty(navigator,'standalone',{get:()=>true})")
