@@ -144,6 +144,6 @@ begin
 end;$$;
 revoke all on function homehelp_private.booking_sync(text,jsonb) from public,anon,authenticated;
 grant execute on function homehelp_private.booking_sync(text,jsonb) to authenticated;
-create function public.homehelp_booking_sync(action text,payload jsonb default '{}'::jsonb) returns jsonb language sql security invoker set search_path='' as $select homehelp_private.booking_sync(action,payload)$;
+create function public.homehelp_booking_sync(action text,payload jsonb default '{}'::jsonb) returns jsonb language sql security invoker set search_path='' as $$select homehelp_private.booking_sync(action,payload)$$;
 revoke all on function public.homehelp_booking_sync(text,jsonb) from public,anon,authenticated;
 grant execute on function public.homehelp_booking_sync(text,jsonb) to authenticated;
