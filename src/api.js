@@ -124,7 +124,7 @@ export async function refreshAccount(){
  if(session!==current||!user?.id||user.id!==current.user?.id)throw Error('Could not verify your account. Please sign in again.');
  save({...current,user});return user;
 }
-export async function signout(){const old=session;replaceSession(null);if(old)await request('/auth/v1/logout?scope=local',{method:'POST'},old.access_token).catch(()=>{});}
+export async function signout(){const old=session;if(old&&'serviceWorker' in navigator){try{const reg=await navigator.serviceWorker.getRegistration();const sub=await reg?.pushManager?.getSubscription();if(sub){await pushRegistration('disable',{endpoint:sub.endpoint}).catch(()=>{});await sub.unsubscribe().catch(()=>{});}}catch{}}replaceSession(null);if(old)await request('/auth/v1/logout?scope=local',{method:'POST'},old.access_token).catch(()=>{});}
 let refreshing;
 async function token(){
  if(!session)return KEY;
@@ -220,3 +220,5 @@ export async function operationsPlus(action,payload={}){if(!session)throw Error(
 export async function partnerControl(action,payload={}){if(!session)throw Error('Sign in required.');return request('/rest/v1/rpc/homehelp_partner_control',{method:'POST',body:JSON.stringify({action,payload})},await token());}
 export async function uploadKyc(file){if(!session)throw Error('Sign in required.');if(!file||!['image/jpeg','image/png'].includes(file.type)||file.size>5242880)throw Error('Choose a JPG or PNG up to 5 MB.');const path=session.user.id+'/'+crypto.randomUUID()+(file.type==='image/png'?'.png':'.jpg');await request('/storage/v1/object/homehelp-kyc/'+path,{method:'POST',headers:{'Content-Type':file.type,'x-upsert':'false'},body:file},await token());return path;}
 export async function openKyc(path){if(!/^[0-9a-f-]{36}\/[0-9a-f-]{36}\.(jpg|png)$/.test(path))throw Error('Invalid document reference');const res=await fetch(BASE+'/storage/v1/object/authenticated/homehelp-kyc/'+path,{headers:{apikey:KEY,Authorization:'Bearer '+await token()},cache:'no-store',signal:AbortSignal.timeout(15000)});if(!res.ok)throw Error('Document unavailable.');const blob=await res.blob();if(!['image/jpeg','image/png'].includes(blob.type))throw Error('Unsupported document type');return URL.createObjectURL(blob);}
+
+export async function pushRegistration(action,payload={}){if(!session)throw Error('Sign in required.');return request('/rest/v1/rpc/homehelp_push_registration',{method:'POST',body:JSON.stringify({action,payload})},await token());}
