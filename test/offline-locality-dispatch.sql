@@ -39,6 +39,10 @@ begin
  if exists(select 1 from homehelp_private.dispatch_recovery where booking_id=bid and stage='allocation') then raise exception 'Recovery did not clear'; end if;
  select worker_id into chosen from public.bookings where id=bid;
  if chosen is distinct from w1 then raise exception 'nearest eligible worker was not selected'; end if;
+ rejected:=false;
+ begin update public.bookings set status='en_route' where id=bid; exception when others then rejected:=true; end;
+ if not rejected then raise exception 'Unaccepted assignment advanced'; end if;
+ rejected:=false;
  begin perform homehelp_private.locality_dispatch_control('decline',jsonb_build_object('booking_id',bid)); exception when others then rejected:=true; end;
  if not rejected then raise exception 'outsider decline permitted'; end if;
  perform set_config('request.jwt.claim.sub',w1::text,true); perform set_config('request.jwt.claims',jsonb_build_object('sub',w1,'role','authenticated')::text,true);
@@ -50,6 +54,7 @@ begin
  perform homehelp_private.locality_dispatch_control('accept',jsonb_build_object('booking_id',bid));
  perform homehelp_private.locality_dispatch_control('accept',jsonb_build_object('booking_id',bid));
  if (select count(*) from public.booking_events where booking_id=bid and event='worker_accepted')<>1 then raise exception 'accept not idempotent'; end if;
+ if not exists(select 1 from homehelp_private.dispatch_attempts where booking_id=bid and worker_id=w2 and accepted_at is not null) then raise exception 'Assignment acknowledgement missing'; end if;
  if (select count(*) from homehelp_private.dispatch_attempts where booking_id=bid)<>2 then raise exception 'allocation audit missing'; end if;
  -- An accepted worker is not released after the response deadline.
  update homehelp_private.dispatch_attempts set created_at=now()-interval '20 minutes' where booking_id=bid and worker_id=w2;
@@ -86,6 +91,6 @@ begin
  if has_column_privilege('authenticated','public.booking_events','actor','SELECT') then raise exception 'Actor identity exposed'; end if;
 end; $privacy$;
 reset role;
-select 'nearest eligible, wrong skill exclusion, outsider denial, decline fallback, accept idempotence, audit, isolated failure, bounded backoff, unauthorized retry denial, successful recovery, accepted assignment retention, instant timeout reassignment, 102-request queue rotation, customer RLS privacy' as passed;
+select 'nearest eligible, wrong skill exclusion, outsider denial, decline fallback, accept idempotence, audit, isolated failure, bounded backoff, unauthorized retry denial, successful recovery, accepted assignment retention, instant timeout reassignment, 102-request queue rotation, customer RLS privacy, mandatory attempt-specific acceptance' as passed;
 
 ROLLBACK;
