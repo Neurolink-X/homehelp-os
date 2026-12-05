@@ -41,7 +41,13 @@ perform set_config('request.jwt.claims',jsonb_build_object('sub',c,'role','authe
 insert into public.bookings(service_slug,zone_id,mode,starts_at,minutes,address,request_key,expected_price_paise) values('hourly-help',z,'scheduled',st,60,'Fictional QA address',gen_random_uuid(),10000) returning id into b;
 denied:=false;begin perform public.homehelp_customer_payment('details',jsonb_build_object('booking_id',b));exception when others then denied:=true;end;if not denied then raise exception 'Unfinished payment exposed';end if;
 perform set_config('request.jwt.claims',jsonb_build_object('sub',sa,'role','authenticated')::text,true);
-perform public.homehelp_operations_plus('staff_assign',jsonb_build_object('id',b,'worker_id',w,'reason','QA consent','consent_confirmed',true));
+execute 'reset role';
+insert into homehelp_private.booking_offers(booking_id,worker_id,starts_at,expires_at,earning_paise,method,state,responded_at) values(b,w,st,now()-interval '1 minute',7000,'declared_service_zone','expired',now());
+perform set_config('request.jwt.claims',jsonb_build_object('sub',admin_id,'role','authenticated')::text,true);execute 'set local role authenticated';
+if not exists(select 1 from jsonb_array_elements(public.homehelp_operations_plus('eligible_workers',jsonb_build_object('id',b))) x where x->>'user_id'=w::text) then raise exception 'Missed offer worker unavailable for assisted assignment';end if;
+perform public.homehelp_operations_plus('staff_assign',jsonb_build_object('id',b,'worker_id',w,'reason','QA phone consent after missed offer','consent_confirmed',true));
+if not exists(select 1 from jsonb_array_elements(public.homehelp_operations_plus('orders',jsonb_build_object('query','Fictional QA address'))) x where x->>'id'=b::text and x->>'address'='Fictional QA address' and x->>'worker_phone'='9876543210') then raise exception 'Order address search failed';end if;
+perform set_config('request.jwt.claims',jsonb_build_object('sub',sa,'role','authenticated')::text,true);
 perform public.homehelp_operations_plus('staff_visit',jsonb_build_object('id',b,'state','en_route','reason','QA update','consent_confirmed',true));
 perform public.homehelp_operations_plus('staff_visit',jsonb_build_object('id',b,'state','in_progress','reason','QA update','consent_confirmed',true));
 perform public.homehelp_operations_plus('staff_visit',jsonb_build_object('id',b,'state','completed','reason','QA update','consent_confirmed',true));
