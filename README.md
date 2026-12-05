@@ -65,3 +65,9 @@ Responsive release: responsive layouts, interactive four-stage mobile booking gu
 Customer review comments remain private until the customer consents to anonymous publication and a super admin approves the exact comment. The publication RPC validates booking ownership and completed status; the public table contains no customer name, email, address or user ID. Customers may withdraw publication consent. No testimonials are seeded.
 
 Private workspace links are available from the signed-in account only. Customer publication consent and withdrawal are accessible from completed bookings. Browser regression includes static service detail routes at 320, 390, 768, 1024 and 1440 CSS pixels, plus super-admin tab widths. Production build injects the backend preconnect hint on all HTML pages.
+
+### Migration ledger synchronization
+Migration filenames match the actual Supabase-applied versions, including enterprise controls (20261204180348) and moderated testimonials (20261204213811). The checked-in SQL is exported from the applied migration ledger. Do not replay these already-applied migrations on production. No schema or user data changes are required for this reconciliation.
+
+### Live read-only release verification
+Run the `Production read-only smoke and lab performance` workflow manually after release. It also runs when its test files change in a PR. Fresh Chromium contexts at 390px and 1440px exercise the actual deployed public homepage, services, city coverage, booking and how-it-works routes without API mocks or data writes. It checks layout overflow, browser exceptions, failing public backend HTTP responses, hidden public staff links and the booking walkthrough. Logs report navigation timing, observed FCP/LCP, layout-shift sum and same-origin transferred bytes. These are short unthrottled lab observations, not Lighthouse scores, INP or field Core Web Vitals. No paid service or separate deployment is required.
