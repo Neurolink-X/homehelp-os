@@ -137,6 +137,17 @@ class Smoke(unittest.TestCase):
             context.add_init_script("sessionStorage.setItem('homehelp-session',"+json.dumps(json.dumps(self.session))+")")
         return page,state
 
+    def test_brand_lockup_responsive(self):
+        for width in (320,390,1440):
+            page,state=self.setup_page(width=width)
+            page.goto(self.url+"/account/")
+            for selector in ("header .brand-lockup","footer .brand-lockup","#login .brand-lockup"):
+                brand=page.locator(selector)
+                self.assertEqual(brand.locator(".brand-word").inner_text(),"HomeHelp")
+                brand.locator("img").evaluate("(img)=>img.decode()")
+                self.assertGreater(brand.locator("img").bounding_box()["width"],0)
+            self.assertTrue(page.evaluate("document.documentElement.scrollWidth<=innerWidth+1"))
+
     def test_auth_registration_and_recovery(self):
         page,state=self.setup_page()
         page.goto(self.url+"/account/")
