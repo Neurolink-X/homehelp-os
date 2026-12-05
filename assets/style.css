@@ -168,3 +168,33 @@ main .auth-panel .check{display:flex;align-items:center;min-height:44px;gap:8px;
 .cart-service-summary{display:flex;align-items:center;gap:12px;border-bottom:1px solid #e2e8e3;padding:0 0 14px;margin-bottom:14px}.cart-service-summary img{width:72px;height:auto;aspect-ratio:308/245;object-fit:contain;background:#edf3ee;border-radius:10px}.cart-service-summary div{display:grid;gap:4px;min-width:0}.cart-service-summary strong{font-size:16px}.cart-service-summary small{font-size:13px;color:#405b4a}.installed-app .cart-visit-panel>.actions{position:sticky;bottom:calc(var(--app-nav-height) + env(safe-area-inset-bottom,0px) + 5px);z-index:20;background:#fff;padding:10px;border:1px solid #dce7de;border-radius:14px;box-shadow:0 3px 18px #123b2115}.installed-app .service-photo{flex:0 0 auto!important}.service-photo img{margin:auto}.installed-app .service-info{flex:1}.installed-app #footer .footer-services{display:none}.installed-app .footer-brand{margin-bottom:0}
 
 .app-service-card{position:relative;min-width:0;display:grid}.app-service-card>.service{height:100%;box-sizing:border-box}.app-quick-add{position:absolute;top:6px;right:6px;z-index:2;display:grid;place-items:center;min-width:44px;min-height:44px;padding:0;background:#fff;border:1px solid #dce7de;color:#087b55;box-shadow:0 2px 8px #123b2118;border-radius:12px;font-size:24px;font-weight:650;line-height:1}.app-quick-add[hidden],#app-cart-count[hidden]{display:none!important}.app-bottom-nav a{position:relative}.app-bottom-nav #app-cart-count{position:absolute;top:1px;left:calc(50% + 8px);font-size:10px;line-height:17px;min-width:17px;height:17px;text-align:center;padding:0 3px;background:#087b55;color:white;border:1px solid white;border-radius:10px}
+
+/* Media-safe app cards: no touch controls over people's faces or service photos. */
+.installed-app .app-service-card{display:grid;grid-template-rows:minmax(0,1fr) auto;min-width:0;background:#fff;border:1px solid #dce7de;border-radius:15px;overflow:hidden}
+.installed-app .app-service-card>.service{height:auto;border:0;border-radius:0;background:transparent;min-height:0}
+.installed-app .service-photo{display:grid!important;place-items:center;aspect-ratio:308/245;overflow:hidden;border-radius:14px 14px 0 0}
+.installed-app .service-photo img{width:min(100%,308px);max-width:100%;height:auto;max-height:100%;aspect-ratio:auto;object-fit:contain;border-radius:0;margin:0 auto}
+.installed-app .app-quick-add{position:static;justify-self:end;align-self:end;min-width:44px;min-height:44px;margin:0 8px 8px;padding:0 9px;border-radius:10px;box-shadow:none;background:#eef7ef}
+.installed-app .app-quick-add[hidden]{display:none!important}
+.installed-app .service-info{padding:10px 9px!important;min-height:68px;gap:5px}
+.installed-app .service h3{font-size:14px;line-height:1.35;font-weight:700}
+.installed-app .service-price{font-size:12px;line-height:1.45}
+.installed-app .home-portrait{aspect-ratio:4/5;max-height:250px;background:#e7f2e9;overflow:hidden}
+.installed-app .home-portrait .hero-img{object-fit:contain;object-position:center;max-width:100%;max-height:100%}
+.installed-app .quick-symbol{display:grid;place-items:center;width:36px;height:36px;flex:none;border-radius:12px;color:#087b55;background:#e5f4e9;font-size:0}
+.installed-app .quick-symbol svg{width:24px;height:24px}
+.installed-app .home-area:has(.location-collapsed)>h2{display:none}
+.installed-app .home-area:has(.location-collapsed){padding:8px;margin:8px 0}
+.installed-app .home-area:has(.location-collapsed) .locality-result{border:0;background:transparent;padding:4px 8px}
+.installed-app .home-area:has(.location-collapsed) #locality-title{display:none}
+.app-trust-photo{margin:16px auto 0;max-width:308px}
+.app-trust-photo img{display:block;width:100%;max-width:308px;height:auto;aspect-ratio:308/245;object-fit:contain;margin:0 auto;border-radius:14px}
+.app-trust-photo figcaption{color:#405b4a;font-size:13px;line-height:1.5;margin:8px 0 0}
+.service-process article{align-items:center}
+.service-process article .process-icon{width:48px;height:48px;background:linear-gradient(145deg,#e0f2e7,#f4faf4);border:1px solid #d8e9df;border-radius:13px;color:#087b55}
+.process-icon svg{width:27px;height:27px}
+.installed-app .detail-media{max-width:100%;width:100%;justify-self:center}
+.installed-app .detail-hero .detail-media img{width:auto;max-width:min(100%,308px);max-height:none;height:auto;aspect-ratio:auto;object-fit:contain}
+.installed-app .cart-service-summary img{flex:none;width:72px;height:auto;object-fit:contain}
+@media(max-width:374px){.installed-app .services-grid{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media(prefers-reduced-motion:reduce){.app-service-card,.app-quick-add,.app-bottom-nav a{animation:none;transition:none}}
