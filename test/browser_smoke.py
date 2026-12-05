@@ -116,6 +116,12 @@ class Smoke(unittest.TestCase):
                     body=r.request.post_data_json
                     state["bookings"].append(dict(body,id="b1",status="requested",total_paise=12000))
                 payload=state["bookings"]
+            elif "/rest/v1/locality_requests" in url:
+                items=state.setdefault("localities",[])
+                if method=="POST":
+                    data=r.request.post_data_json
+                    items.append(dict(data,id="area-"+str(len(items)+1),created_at="2026-12-05T03:00:00Z"))
+                payload=[x for x in items if "pincode=eq." not in url or ("pincode=eq."+x["pincode"]) in url]
             elif "/rest/v1/support_tickets" in url:
                 if method=="POST":
                     state["support"].append(dict(r.request.post_data_json,id="ticket1",status="open",created_at="2026-12-05T03:00:00Z"))
@@ -531,6 +537,57 @@ class Smoke(unittest.TestCase):
             page.locator("#detail-price").get_by_text("₹150.00",exact=False).wait_for()
             self.assertTrue(page.locator("#add").is_visible())
             self.assertFalse(page.locator("#detail-assist").is_visible())
+
+    def test_unlisted_city_request_lifecycle(self):
+        page,state=self.setup_page(width=320)
+        page.goto(self.url+"/services/fridge/")
+        city=page.locator("#estimate-city")
+        self.assertGreaterEqual(city.bounding_box()["height"],44)
+        self.assertLessEqual(city.bounding_box()["height"],52)
+        self.assertEqual(city.evaluate("(e)=>getComputedStyle(e).fontSize"),"16px")
+        city.select_option("__other_city__")
+        page.locator("#locality-other-city input").fill("Pune")
+        page.locator("#locality-pin").fill("411001")
+        page.locator("#locality-check button").click()
+        page.locator("#detail-assist").wait_for()
+        self.assertIn("city=Pune",page.locator("#detail-assist").get_attribute("href"))
+        self.assertIn("pin=411001",page.locator("#detail-assist").get_attribute("href"))
+        self.assertFalse(page.locator("#add").is_visible())
+        page.goto(self.url+"/locality/")
+        form=page.locator("#locality-form")
+        self.assertEqual(form.locator("[name=city]").input_value(),"Pune")
+        self.assertEqual(form.locator("[name=pincode]").input_value(),"411001")
+        form.get_by_role("button",name="Request my area").click()
+        page.locator("#locality-auth #login").wait_for()
+        self.assertEqual(len(state.get("localities",[])),0)
+        page.locator("#login input[name=email]").fill("qa@example.test")
+        page.locator("#login input[name=password]").fill("fixture-password")
+        page.locator("#auth-submit").click()
+        page.locator("#locality-auth").wait_for(state="hidden")
+        self.assertEqual(form.locator("[name=city]").input_value(),"Pune")
+        form.get_by_role("button",name="Request my area").click()
+        form.locator("#status").get_by_text("Your interest is registered.",exact=False).wait_for()
+        page.locator("#locality-history").get_by_text("Pune · 411001").wait_for()
+        form.get_by_role("button",name="Request my area").click()
+        form.locator("#status").get_by_text("Your interest is registered.",exact=False).wait_for()
+        self.assertEqual(len(state["localities"]),1)
+        self.assertEqual(len(state["bookings"]),0)
+        self.assertTrue(page.evaluate("document.documentElement.scrollWidth<=innerWidth+1"))
+
+    def test_unlisted_checkout_city_and_confirmed_zone(self):
+        page,state=self.setup_page(width=390)
+        page.goto(self.url+"/book/")
+        page.locator("#checkout-city").select_option("__other_city__")
+        page.locator("#checkout-other-city input").fill("Pune")
+        page.locator("#checkout-pin").fill("411001")
+        page.locator("#check-booking-pin").click()
+        self.assertFalse(page.locator("#submit").is_enabled())
+        self.assertIn("city=Pune",page.locator("#assist-booking").get_attribute("href"))
+        page.locator("#checkout-pin").fill("999998")
+        page.locator("#check-booking-pin").click()
+        page.locator("#price").get_by_text("₹120.00",exact=False).wait_for()
+        self.assertEqual(page.locator("#checkout-city").input_value(),"QA City")
+        self.assertFalse(page.locator("#checkout-other-city").is_visible())
 
     def test_callback_busy_phone_guest_and_tracking(self):
         page,state=self.setup_page(width=320)
