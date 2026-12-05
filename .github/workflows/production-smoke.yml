@@ -1,6 +1,11 @@
 name: Production read-only smoke and lab performance
 on:
   workflow_dispatch:
+    inputs:
+      require_versioned_ui:
+        description: 'Require the new CSS/JS release and approved hero on the live domain'
+        type: boolean
+        default: true
   pull_request:
     paths:
       - 'test/production_smoke.py'
@@ -21,3 +26,5 @@ jobs:
       - run: python -m pip install playwright==1.52.0
       - run: python -m playwright install --with-deps chromium
       - run: python test/production_smoke.py
+        env:
+          HOMEHELP_REQUIRE_VERSIONED_UI: ${{ github.event_name == 'workflow_dispatch' && inputs.require_versioned_ui && 'true' || 'false' }}

@@ -331,6 +331,8 @@ class Smoke(unittest.TestCase):
                 self.assertGreater(photo["x"],copy["x"])
             self.assertTrue(page.evaluate("document.documentElement.scrollWidth <= innerWidth + 1"))
             self.assertEqual(page.locator(".quick-book").count(),2)
+            self.assertIn("More time for",page.locator(".home-welcome h1").inner_text())
+            self.assertNotIn("forwhat",page.locator(".home-welcome h1").inner_text())
 
     def test_real_service_worker_retires_legacy_cache(self):
         page,_=self.setup_page(service_workers="allow")

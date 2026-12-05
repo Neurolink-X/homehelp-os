@@ -80,3 +80,5 @@ Public pages no longer eagerly load enterprise/workforce modules. Authenticated 
 
 ### Approved photographic hero
 The approved generated professional portrait is stored locally as a 640×800 AVIF (13,537 bytes), with the previous bundled WebP as a compatibility fallback. Responsive CSS displays a large portrait in both desktop and narrow mobile/PWA layouts; the homepage preloads only the selected modern photo. Booking actions and locality checks remain unchanged. Added browser checks for actual portrait decoding/dimensions and active service-worker cleanup/offline behavior.
+
+After merge and deployment, manually dispatch the production smoke workflow with `require_versioned_ui=true` (default) to verify the live domain actually serves the versioned stylesheet/module graph, approved portrait, styled phone walkthrough, and no eagerly loaded private dashboard modules. Pull-request checks against an already-live older deployment do not prove the new release is live.
