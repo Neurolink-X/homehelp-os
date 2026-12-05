@@ -245,3 +245,14 @@ main .auth-panel .check{display:flex;align-items:center;min-height:44px;gap:8px;
 .page-skeleton{display:grid;gap:12px;min-width:0;padding:4px 0}.sk-status{margin:0!important;color:#405b4a;font-size:14px;line-height:1.5;font-weight:600}.sk-shapes{display:grid;gap:12px;min-width:0;pointer-events:none}.sk-shapes span{display:block;background:#e3ebe4;border-radius:8px}.sk-bar{height:12px;width:100%;max-width:100%}.sk-bar.sk-medium{width:67%}.sk-bar.sk-short{width:35%}.sk-row{display:grid;grid-template-columns:52px minmax(0,1fr);gap:12px;align-items:center;padding:12px;border:1px solid #e6ece7;border-radius:12px}.sk-row>div,.sk-field{display:grid;gap:8px}.sk-thumb{width:52px;height:52px}.sk-input{height:48px}.sk-button{width:min(100%,180px);height:48px}.sk-media{height:clamp(120px,35vw,245px);width:100%}.sk-metrics{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}.sk-metrics>div{display:grid;gap:10px;padding:12px;border:1px solid #e6ece7;border-radius:12px}.sk-metrics .sk-bar{height:15px}.startup-retry{font-size:14px;color:#405b4a;line-height:1.5}.startup-retry a{text-decoration:underline;text-underline-offset:3px}.page-skeleton.skeleton-compact{max-width:460px}.page-skeleton.skeleton-form{max-width:680px}
 @media(prefers-reduced-motion:no-preference){.sk-shapes{animation:homehelp-skeleton-breathe 1.6s ease-in-out infinite alternate}@keyframes homehelp-skeleton-breathe{from{opacity:.62}to{opacity:1}}}
 @media(max-width:350px){.sk-metrics{grid-template-columns:repeat(2,minmax(0,1fr))}.sk-row{padding:10px;gap:8px}}
+
+/* Avoid pinned controls covering input fields in landscape or a reduced viewport. */
+.installed-app{scroll-padding-top:132px;scroll-padding-bottom:calc(var(--app-nav-height) + env(safe-area-inset-bottom,0px) + 16px)}
+.installed-app #app-location{min-width:0}.installed-app .app-location-row button>span:nth-child(2){max-width:100%}
+.installed-app .app-bottom-nav a{min-width:0}
+@media(max-height:520px){
+ .installed-app{scroll-padding-top:16px}
+ .installed-app #header{position:relative}
+ .installed-app .detail-actions,.installed-app .checkout-actions,.installed-app .cart-visit-panel>.actions{position:static}
+ .installed-app .app-bottom-nav{box-shadow:none}
+}
