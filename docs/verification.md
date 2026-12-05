@@ -10,7 +10,7 @@ Current-state audit: 2026-12-05. Source baseline: [165fad83481bea36d133d21114cdf
 | Frontend modules | 27 files under src/ |
 | HTML | 38 index.html files, including 20 built-in service details |
 | Assets | 31 files under assets/ |
-| SQL | 26 checked-in migrations; 15 SQL scripts under supabase/tests/ |
+| SQL | 26 checked-in migrations; 16 SQL scripts under supabase/tests/ |
 | Edge Function | homehelp-push, management API reports ACTIVE, version 1 |
 | Production alias | homehelp-os.vercel.app points to main commit 165fad8 |
 | Vercel | READY; no alias error |
