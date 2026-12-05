@@ -103,9 +103,9 @@ export async function setRecoveredPassword(verified,password){
 export async function refreshAccount(){
  if(!session)return null;
  const access=await token(),current=session;
- const user=await request('/auth/v1/user',{},access);
- if(session===current&&user?.id===current.user?.id)save({...current,user});
- return session?.user||null;
+ let user;try{user=await request('/auth/v1/user',{},access);}catch(e){if(e instanceof ApiFailure&&[401,403].includes(e.status)&&session===current)save(null);throw e;}
+ if(session!==current||!user?.id||user.id!==current.user?.id)throw Error('Could not verify your account. Please sign in again.');
+ save({...current,user});return user;
 }
 export async function signout(){try{if(session)await request('/auth/v1/logout',{method:'POST'},session.access_token)}finally{save(null)}}
 let refreshing;
