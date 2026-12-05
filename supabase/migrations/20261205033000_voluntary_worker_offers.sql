@@ -24,7 +24,7 @@ for v_b in select * from public.bookings j where j.status='requested' and j.star
 st:=greatest(v_b.starts_at,now());candidate:=null;
 select w.user_id into candidate from public.worker_applications w where homehelp_private.offer_eligible(v_b,w.user_id,st)
 and not exists(select 1 from homehelp_private.booking_offers o where o.worker_id=w.user_id and o.state='pending')
-and not exists(select 1 from homehelp_private.booking_offers o where o.booking_id=v_b.id and o.worker_id=w.user_id and o.starts_at=v_b.starts_at and o.state in ('declined','expired','accepted'))
+and not exists(select 1 from homehelp_private.booking_offers o where o.booking_id=v_b.id and o.worker_id=w.user_id and (o.state='accepted' or (o.starts_at=v_b.starts_at and o.state in ('declined','expired'))))
 order by (select count(*) from public.bookings j where j.worker_id=w.user_id and j.status='completed' and j.starts_at>=now()-interval '7 days'),w.created_at,w.user_id limit 1 for update of w skip locked;
 if candidate is not null then
 select floor(v_b.total_paise::numeric*share_bps/10000)::int into payout from public.professional_pay_rules where zone_id=v_b.zone_id and service_slug=v_b.service_slug and enabled;

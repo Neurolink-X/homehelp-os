@@ -69,6 +69,17 @@ class Smoke(unittest.TestCase):
                 elif action=="coupon_quote": payload={"discount_paise":2000}
                 elif action=="referral_summary": payload={"active":True,"code":"A"*32,"invited":0,"qualified":0,"reward_paise":0,"claimed":False}
                 else: payload=[]
+            elif "/rpc/homehelp_worker_offer" in url:
+                action=r.request.post_data_json.get("action")
+                if action=="list" and role=="professional" and not state.get("offer_declined"):
+                    payload=[{"id":"offer1","service_slug":"hourly-help","minutes":60,"starts_at":"2027-01-01T10:00:00Z","task_slugs":[],"city":"QA City","pincode":"999998","expires_at":"2027-01-01T09:00:00Z","earning_paise":7000}]
+                elif action=="decline":
+                    state["offer_declined"]=True
+                    payload={"ok":True}
+                elif action=="accept":
+                    state["offer_accepted"]=True
+                    payload={"ok":True}
+                else: payload=[]
             elif "/rpc/homehelp_set_tariff" in url: payload=None
             elif "/rpc/homehelp_operation" in url:
                 state["operations"].append(r.request.post_data_json)
@@ -370,6 +381,18 @@ class Smoke(unittest.TestCase):
         guest.locator("#login").wait_for()
         self.assertTrue(guest.locator('a[href="tel:+919889305803"]').count()>0)
         self.assertEqual(guest.locator("#assisted-form").count(),0)
+
+    def test_worker_voluntary_offer(self):
+        page,state=self.setup_page("professional",320)
+        page.goto(self.url+"/worker/")
+        panel=page.locator("#worker-offers")
+        panel.get_by_role("button",name="Decline").wait_for()
+        self.assertIn("QA City",panel.inner_text())
+        self.assertIn("70.00",panel.inner_text())
+        panel.get_by_role("button",name="Decline").click()
+        panel.get_by_text("No new offers",exact=False).wait_for()
+        self.assertTrue(state["offer_declined"])
+        self.assertEqual(len(state["bookings"]),0)
 
     def test_approved_responsive_hero(self):
         for width in (320,390,768,1024,1440):
