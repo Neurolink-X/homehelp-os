@@ -3,7 +3,7 @@ BEGIN;
 create function homehelp_private.test_dispatch_failure() returns trigger language plpgsql as $testtrigger$ begin if new.status='assigned' and new.id::text=current_setting('homehelp.test_failed_booking',true) then raise exception 'Synthetic failure'; end if; return new; end; $testtrigger$;
 create trigger zz_test_dispatch_failure before update on public.bookings for each row execute function homehelp_private.test_dispatch_failure();
 do $test$
-declare c uuid:=gen_random_uuid(); w1 uuid:=gen_random_uuid(); w2 uuid:=gen_random_uuid(); w3 uuid:=gen_random_uuid(); za uuid:=gen_random_uuid(); zb uuid:=gen_random_uuid(); zc uuid:=gen_random_uuid(); bid uuid:=gen_random_uuid(); other_bid uuid:=gen_random_uuid(); timeout_bid uuid:=gen_random_uuid(); chosen uuid; rejected boolean:=false;
+declare c uuid:=gen_random_uuid(); w1 uuid:=gen_random_uuid(); w2 uuid:=gen_random_uuid(); w3 uuid:=gen_random_uuid(); za uuid:=gen_random_uuid(); zb uuid:=gen_random_uuid(); zc uuid:=gen_random_uuid(); bid uuid:=gen_random_uuid(); other_bid uuid:=gen_random_uuid(); timeout_bid uuid:=gen_random_uuid(); later_bid uuid:=gen_random_uuid(); chosen uuid; rejected boolean:=false;
 begin
  insert into auth.users(id,email,raw_app_meta_data) values(c,c||'@example.invalid','{"role":"customer"}'),(w1,w1||'@example.invalid','{}'),(w2,w2||'@example.invalid','{}'),(w3,w3||'@example.invalid','{}');
  insert into public.zones(id,city,pincode,enabled) values(za,'Rollback fixture city','998971',true),(zb,'Rollback fixture city','998972',true),(zc,'Rollback fixture city','998973',true);
@@ -64,7 +64,28 @@ begin
  perform homehelp_private.dispatch();
  if (select worker_id from public.bookings where id=timeout_bid) is distinct from w2 then raise exception 'Timeout fallback failed'; end if;
  if not exists(select 1 from public.booking_events where booking_id=timeout_bid and event='assignment_response_timeout') then raise exception 'Timeout event missing'; end if;
+ -- Queue rotation: 101 early requests in a locality without supply must not block later bookable work.
+ update public.bookings set status='cancelled' where id in (bid,timeout_bid);
+ insert into public.service_prices(zone_id,service_slug,minutes,price_paise,enabled) values(zb,'sweep-mop',60,10000,true);
+ insert into public.bookings(customer_id,service_slug,zone_id,mode,starts_at,minutes,address,total_paise,expected_price_paise,request_key)
+ select c,'sweep-mop',zb,'scheduled',now()+interval '10 minutes',60,'Rollback queue fixture address',10000,10000,gen_random_uuid() from generate_series(1,101);
+ insert into public.bookings(id,customer_id,service_slug,zone_id,mode,starts_at,minutes,address,total_paise,expected_price_paise,request_key)
+ values(later_bid,c,'sweep-mop',za,'scheduled',now()+interval '2 hours',60,'Rollback queue fixture address',10000,10000,gen_random_uuid());
+ perform homehelp_private.dispatch();
+ perform homehelp_private.dispatch();
+ if (select status from public.bookings where id=later_bid)<>'assigned' then raise exception 'Queue starvation not prevented'; end if;
+ perform set_config('request.jwt.claim.sub',c::text,true);
+ perform set_config('request.jwt.claims',jsonb_build_object('sub',c,'role','authenticated')::text,true);
+ perform set_config('homehelp.test_customer_booking',timeout_bid::text,true);
 end; $test$;
-select 'nearest eligible, wrong skill exclusion, outsider denial, decline fallback, accept idempotence, audit, isolated failure, bounded backoff, unauthorized retry denial, successful recovery, accepted assignment retention, instant timeout reassignment' as passed;
+set local role authenticated;
+do $privacy$
+begin
+ if exists(select 1 from public.booking_events where booking_id=current_setting('homehelp.test_customer_booking')::uuid and event='assignment_response_timeout') then raise exception 'Internal event exposed to customer'; end if;
+ if not exists(select 1 from public.booking_events where booking_id=current_setting('homehelp.test_customer_booking')::uuid and event='requested') then raise exception 'Customer timeline unexpectedly hidden'; end if;
+ if has_column_privilege('authenticated','public.booking_events','actor','SELECT') then raise exception 'Actor identity exposed'; end if;
+end; $privacy$;
+reset role;
+select 'nearest eligible, wrong skill exclusion, outsider denial, decline fallback, accept idempotence, audit, isolated failure, bounded backoff, unauthorized retry denial, successful recovery, accepted assignment retention, instant timeout reassignment, 102-request queue rotation, customer RLS privacy' as passed;
 
 ROLLBACK;
