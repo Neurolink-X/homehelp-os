@@ -329,6 +329,40 @@ class Smoke(unittest.TestCase):
         page.locator("#mode").select_option("recurring")
         self.assertFalse(page.locator("#coupon-area").is_visible())
 
+    def test_remembered_area_is_hint_and_revalidated_after_restart(self):
+        page,state=self.setup_page(width=390)
+        page.add_init_script("Object.defineProperty(navigator,'standalone',{get:()=>true})")
+        page.goto(self.url)
+        self.assertFalse(page.locator("#remember-area").is_checked())
+        page.locator("#remember-area").check()
+        page.locator("#locality-pin").fill("999998")
+        page.locator("#locality-check button").click()
+        page.locator(".locality-picker.location-collapsed").wait_for()
+        self.assertEqual(page.evaluate("JSON.parse(localStorage.getItem('homehelp-remembered-area-v1'))"),{"city":"QA City","pin":"999998"})
+        page.evaluate("sessionStorage.clear()")
+        state["no_zones"]=True
+        page.reload()
+        page.locator("#locality-title").get_by_text("This location is not serviceable yet").wait_for()
+        self.assertEqual(page.locator("#locality-pin").input_value(),"999998")
+        self.assertFalse(page.locator('[data-quick-add="bathroom"]').is_visible())
+        self.assertEqual(page.evaluate("sessionStorage.getItem('homehelp-zone')"),None)
+        page.locator("#remember-area").uncheck()
+        self.assertEqual(page.evaluate("localStorage.getItem('homehelp-remembered-area-v1')"),None)
+
+    def test_checkout_area_change_clears_previously_entered_address(self):
+        page,state=self.setup_page("customer",390)
+        page.goto(self.url+"/book/")
+        page.locator("#checkout-pin").fill("999998")
+        page.locator("#check-booking-pin").click()
+        page.locator("#price").get_by_text("₹120.00",exact=False).wait_for()
+        address=page.locator('#booking textarea[name=address]')
+        address.fill("Old visit address for this test")
+        page.locator("#checkout-city").select_option("Kanpur")
+        self.assertEqual(address.input_value(),"")
+        self.assertEqual(page.locator("#checkout-pin").input_value(),"")
+        self.assertFalse(page.locator("#submit").is_enabled())
+        self.assertEqual(len(state["bookings"]),0)
+
     def test_installed_pwa_customer_shell_and_checkout(self):
         page,state=self.setup_page(width=390)
         page.add_init_script("Object.defineProperty(navigator,'standalone',{get:()=>true})")
