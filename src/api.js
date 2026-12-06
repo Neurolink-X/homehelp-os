@@ -236,7 +236,7 @@ const GOOGLE_RETURN=AUTH_SITE+'?auth=google';
 const GOOGLE_STATE='homehelp-google-pkce';
 export function safeGoogleReturn(value){
  try{const u=new URL(value,AUTH_SITE);if(u.origin!==new URL(AUTH_SITE).origin||u.hash||!['/account/','/worker/','/professionals/','/book/','/cart/','/support/','/locality/'].includes(u.pathname))return '/account/';
- const clean=new URLSearchParams();for(const k of ['service','mode','minutes','pin','city','callback','topic','assist']){const v=u.searchParams.get(k);if(v&&v.length<=100)clean.set(k,v);}
+ const clean=new URLSearchParams();if(u.pathname==='/account/'&&['addresses','profile','preferences'].includes(u.searchParams.get('view')))clean.set('view',u.searchParams.get('view'));for(const k of ['service','mode','minutes','pin','city','callback','topic','assist']){const v=u.searchParams.get(k);if(v&&v.length<=100)clean.set(k,v);}
  return u.pathname+(clean.size?'?'+clean:'');}catch{return '/account/';}
 }
 export async function googleEnabled(){try{return (await request('/auth/v1/settings'))?.external?.google===true;}catch{return false;}}
