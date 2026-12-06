@@ -335,6 +335,7 @@ class Smoke(unittest.TestCase):
         state["google"]=True
         page.goto(self.url+"/account/")
         page.get_by_role("button",name="Continue with Google").wait_for()
+        self.assertTrue(page.get_by_text("or continue with email",exact=True).is_visible())
         page.goto(self.url+"/professionals/")
         page.get_by_role("button",name="Continue with Google").wait_for()
         page.goto(self.url+"/super-admin/")
@@ -343,6 +344,7 @@ class Smoke(unittest.TestCase):
         page2.goto(self.url+"/account/")
         page2.locator("#login").wait_for()
         self.assertFalse(page2.locator("#auth-google").is_visible())
+        self.assertFalse(page2.locator("#google-auth-section").is_visible())
 
     def test_staff_registration_and_role_revocation(self):
         page,_=self.setup_page()
