@@ -1,0 +1,2 @@
+import test from 'node:test';import assert from 'node:assert/strict';import {safeGoogleReturn} from '../src/api.js';
+test('Google continuation allows only known HomeHelp routes and drops credentials',()=>{assert.equal(safeGoogleReturn('/professionals/'),'/professionals/');assert.equal(safeGoogleReturn('/book/?mode=scheduled&code=private'),'/book/?mode=scheduled');for(const x of ['https://evil.invalid/worker/','//evil.invalid/worker/','/super-admin/','/account/#access_token=x','/account/../admin/'])assert.equal(safeGoogleReturn(x),'/account/');});

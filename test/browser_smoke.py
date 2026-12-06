@@ -60,7 +60,8 @@ class Smoke(unittest.TestCase):
             payload=[]
             if "/auth/v1/" in url:
                 state["auth"].append({"url":url,"method":method,"body":r.request.post_data_json if method in ("POST","PUT") and r.request.post_data else None})
-                if "/auth/v1/token" in url or "/auth/v1/verify" in url: payload=dict(self.session,user=dict(self.session["user"],app_metadata={"role":state["role"]}))
+                if "/auth/v1/settings" in url: payload={"external":{"google":state.get("google",False)}}
+                elif "/auth/v1/token" in url or "/auth/v1/verify" in url: payload=dict(self.session,user=dict(self.session["user"],app_metadata={"role":state["role"]}))
                 elif "/auth/v1/user" in url: payload=dict(self.session["user"],app_metadata={"role":state["role"]})
                 else: payload={}
             elif "/storage/v1/object/homehelp-kyc/" in url and method=="POST":
@@ -307,7 +308,7 @@ class Smoke(unittest.TestCase):
         page.locator("#login input[name=confirm_password]").fill("different-password")
         page.locator("#auth-submit").click()
         page.get_by_text("make sure both passwords match",exact=False).wait_for()
-        self.assertEqual(state["auth"],[])
+        self.assertEqual([x for x in state["auth"] if x["method"]!="GET"],[])
         page.locator("#login input[name=confirm_password]").fill("Test1234")
         page.locator("#auth-submit").click()
         page.get_by_text("If your account needs verification",exact=False).wait_for()
@@ -329,11 +330,26 @@ class Smoke(unittest.TestCase):
         self.assertTrue(any(x["method"]=="PUT" and x["body"]=={"password":"New12345"} for x in state["auth"]))
         self.assertTrue(any("scope=global" in x["url"] for x in state["auth"]))
 
+    def test_google_provider_visibility(self):
+        page,state=self.setup_page()
+        state["google"]=True
+        page.goto(self.url+"/account/")
+        page.get_by_role("button",name="Continue with Google").wait_for()
+        page.goto(self.url+"/professionals/")
+        page.get_by_role("button",name="Continue with Google").wait_for()
+        page.goto(self.url+"/super-admin/")
+        self.assertEqual(page.locator("#auth-google").count(),0)
+        page2,state2=self.setup_page()
+        page2.goto(self.url+"/account/")
+        page2.locator("#login").wait_for()
+        self.assertFalse(page2.locator("#auth-google").is_visible())
+
     def test_staff_registration_and_role_revocation(self):
         page,_=self.setup_page()
         page.goto(self.url+"/super-admin/")
         page.locator("#login").wait_for()
         self.assertEqual(page.locator("#auth-toggle").count(),0)
+        self.assertEqual(page.locator("#auth-google").count(),0)
         page2,state=self.setup_page("admin")
         state["role"]="customer"
         page2.goto(self.url+"/admin/")

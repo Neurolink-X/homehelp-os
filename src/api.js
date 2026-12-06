@@ -231,3 +231,32 @@ export async function pushRegistration(action,payload={}){if(!session)throw Erro
 export async function customerPayment(action,payload={}){if(!session)throw Error('Sign in required.');return request('/rest/v1/rpc/homehelp_customer_payment',{method:'POST',body:JSON.stringify({action,payload})},await token());}
 
 export async function launchDesk(action,payload={}){if(!session)throw Error('Sign in required.');return request('/rest/v1/rpc/homehelp_launch_desk',{method:'POST',body:JSON.stringify({action,payload})},await token());}
+
+const GOOGLE_RETURN=AUTH_SITE+'?auth=google';
+const GOOGLE_STATE='homehelp-google-pkce';
+export function safeGoogleReturn(value){
+ try{const u=new URL(value,AUTH_SITE);if(u.origin!==new URL(AUTH_SITE).origin||u.hash||!['/account/','/worker/','/professionals/','/book/','/cart/','/support/','/locality/'].includes(u.pathname))return '/account/';
+ const clean=new URLSearchParams();for(const k of ['service','mode','minutes','pin','city','callback','topic','assist']){const v=u.searchParams.get(k);if(v&&v.length<=100)clean.set(k,v);}
+ return u.pathname+(clean.size?'?'+clean:'');}catch{return '/account/';}
+}
+export async function googleEnabled(){try{return (await request('/auth/v1/settings'))?.external?.google===true;}catch{return false;}}
+const b64url=bytes=>btoa(String.fromCharCode(...bytes)).replace(/\+/g,'-').replace(/\//g,'_').replace(/=+$/,'');
+export async function beginGoogle(returnTo){
+ if(location.origin!==new URL(AUTH_SITE).origin||!await googleEnabled())throw Error('Google sign-in is unavailable. Use email and password.');
+ const verifier=b64url(crypto.getRandomValues(new Uint8Array(32)));
+ const challenge=b64url(new Uint8Array(await crypto.subtle.digest('SHA-256',new TextEncoder().encode(verifier))));
+ sessionStorage.setItem(GOOGLE_STATE,JSON.stringify({verifier,returnTo:safeGoogleReturn(returnTo),created:Date.now()}));
+ const p=new URLSearchParams({provider:'google',redirect_to:GOOGLE_RETURN,code_challenge:challenge,code_challenge_method:'s256'});
+ location.assign(BASE+'/auth/v1/authorize?'+p);
+}
+export async function finishGoogle(code){
+ let state;try{state=JSON.parse(sessionStorage.getItem(GOOGLE_STATE)||'null');}finally{sessionStorage.removeItem(GOOGLE_STATE);}
+ if(typeof code!=='string'||!code||code.length>2048||!state||!/^[-_A-Za-z0-9]{43}$/.test(state.verifier)||!Number.isFinite(state.created)||Date.now()-state.created>600000||state.created>Date.now())throw Error('Google sign-in expired. Start again.');
+ const epoch=sessionEpoch;
+ const data=await request('/auth/v1/token?grant_type=pkce',{method:'POST',body:JSON.stringify({auth_code:code,code_verifier:state.verifier})});
+ if(!data?.access_token||!data.refresh_token)throw Error('Google sign-in could not be completed.');
+ const user=await request('/auth/v1/user',{},data.access_token);
+ if(!user?.id||!user.email_confirmed_at||user.is_anonymous||user.id!==data.user?.id||epoch!==sessionEpoch)throw Error('Google account could not be verified.');
+ replaceSession({...data,user,expires_at:data.expires_at??Math.floor(Date.now()/1000)+Number(data.expires_in||3600)});
+ return safeGoogleReturn(state.returnTo);
+}
