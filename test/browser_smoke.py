@@ -528,6 +528,9 @@ class Smoke(unittest.TestCase):
 
     def test_checkout_defers_and_scopes_price_requests(self):
         page,state=self.setup_page("customer")
+        # No selected/default address: prices must remain deferred until a zone is chosen.
+        state["addresses"]=[]
+        state["preferences"]=[]
         page.goto(self.url+"/book/")
         page.locator("#booking-zone").wait_for()
         self.assertEqual(state["price_requests"],[])
