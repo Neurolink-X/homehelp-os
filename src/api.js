@@ -260,3 +260,5 @@ export async function finishGoogle(code){
  replaceSession({...data,user,expires_at:data.expires_at??Math.floor(Date.now()/1000)+Number(data.expires_in||3600)});
  return safeGoogleReturn(state.returnTo);
 }
+
+export async function saveCustomerAddress(v){if(!session)throw Error('Please sign in first.');return request('/rest/v1/rpc/homehelp_save_address',{method:'POST',body:JSON.stringify({p_id:v.id,p_label:v.label,p_address:v.address,p_city:v.city,p_pin:v.pincode,p_default:!!v.makeDefault})},await token());}

@@ -212,6 +212,15 @@ class Smoke(unittest.TestCase):
                 if role=="catalog-qa" and not state.get("no_prices"): payload.append({"zone_id":"z1","service_slug":"custom-test","minutes":60,"price_paise":20000,"enabled":True})
             elif "/rest/v1/peak_prices" in url:
                 state["price_requests"].append(url)
+            elif "/rpc/homehelp_save_address" in url:
+                data=r.request.post_data_json
+                active=data["p_pin"]=="999998" and not state.get("no_zones")
+                saved={"id":data["p_id"],"label":data["p_label"],"address":data["p_address"],"city":data["p_city"],"pincode":data["p_pin"],"zone_id":"z1" if active else None}
+                rows=state.setdefault("addresses",[])
+                rows[:]=[a for a in rows if a["id"]!=saved["id"]]+[saved]
+                if data["p_default"]:
+                    state["preferences"]=[{"default_address_id":saved["id"],"preferred_mode":"instant","preferred_minutes":60}]
+                payload=dict(saved,enabled=active)
             elif "/rpc/homehelp_workspace" in url:
                 req=r.request.post_data_json
                 data=req.get("payload",{})
@@ -519,6 +528,9 @@ class Smoke(unittest.TestCase):
 
     def test_checkout_defers_and_scopes_price_requests(self):
         page,state=self.setup_page("customer")
+        # No selected/default address: prices must remain deferred until a zone is chosen.
+        state["addresses"]=[]
+        state["preferences"]=[]
         page.goto(self.url+"/book/")
         page.locator("#booking-zone").wait_for()
         self.assertEqual(state["price_requests"],[])
@@ -1478,11 +1490,12 @@ class Smoke(unittest.TestCase):
         form.locator("[name=full_name]").fill("QA New Customer")
         form.locator("[name=phone]").fill("9876543210")
         form.locator("[name=pin]").fill("999998")
+        form.locator("[name=city]").fill("QA City")
         form.locator("[name=address]").fill("Fictional first saved QA address")
         form.get_by_role("button",name="Save & continue").click()
         page.wait_for_url(self.url+"/")
         self.assertEqual(state["contact"]["phone"],"9876543210")
-        self.assertEqual(state["preferences"][0]["default_address_id"],"address-new")
+        self.assertEqual(state["preferences"][0]["default_address_id"],state["addresses"][0]["id"])
         self.assertEqual(len(state["addresses"]),1)
         page.goto(self.url+"/book/")
         page.locator("#price").get_by_text("₹120.00",exact=False).wait_for()
@@ -1490,6 +1503,46 @@ class Smoke(unittest.TestCase):
         page.locator("#checkout-contact-summary").wait_for()
         self.assertIn("9876543210",page.locator("#checkout-contact-summary").inner_text())
         self.assertEqual(len(state["bookings"]),0)
+
+    def test_checkout_can_save_address_without_booking_coverage(self):
+        page,state=self.setup_page("customer",390)
+        state["addresses"]=[]
+        state["preferences"]=[]
+        state["no_zones"]=True
+        page.goto(self.url+"/book/")
+        page.locator("#checkout-pin").fill("208027")
+        page.locator("#check-booking-pin").click()
+        page.get_by_text("not taking online bookings",exact=False).wait_for()
+        page.locator("#booking textarea[name=address]").fill("Fictional QA checkout address")
+        page.locator("#save-visit-address").click()
+        page.get_by_text("Address saved for future visits.",exact=False).wait_for()
+        self.assertEqual(state["addresses"][0]["pincode"],"208027")
+        self.assertEqual(len(state["bookings"]),0)
+        self.assertTrue(page.locator("#submit").is_disabled())
+
+    def test_address_book_without_active_service_zones(self):
+        page,state=self.setup_page("customer",320)
+        state["addresses"]=[]
+        state["preferences"]=[]
+        state["no_zones"]=True
+        page.goto(self.url+"/account/?view=addresses")
+        page.locator("#add-saved-address").click()
+        form=page.locator("#address-form")
+        self.assertTrue(form.get_by_role("button",name="Save address").is_enabled())
+        form.locator("[name=pin]").fill("208027")
+        form.locator("[name=city]").fill("Kanpur")
+        form.locator("[name=address]").fill("Fictional QA street address")
+        form.get_by_role("button",name="Save address").click()
+        page.get_by_text("Address saved. Online booking is not open at this PIN yet.").wait_for()
+        self.assertEqual(len(state["addresses"]),1)
+        self.assertIsNone(state["addresses"][0]["zone_id"])
+        self.assertEqual(state["addresses"][0]["pincode"],"208027")
+        page.get_by_role("button",name="Use this address").click()
+        page.wait_for_url(self.url+"/")
+        self.assertEqual(page.evaluate("sessionStorage.getItem('homehelp-estimate-pin')"),"208027")
+        self.assertIsNone(page.evaluate("sessionStorage.getItem('homehelp-zone')"))
+        self.assertEqual(len(state["bookings"]),0)
+        self.assertTrue(page.evaluate("document.documentElement.scrollWidth<=innerWidth+1"))
 
     def test_customer_account_views_and_optional_forms(self):
         page,state=self.setup_page("customer",320)
