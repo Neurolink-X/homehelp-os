@@ -9,7 +9,7 @@ function save(value){
  session=value;
  try{if(value)sessionStorage.setItem('homehelp-session',JSON.stringify(value));else sessionStorage.removeItem('homehelp-session');}catch{}
 }
-function replaceSession(value){sessionEpoch++;save(value);}
+function replaceSession(value){if(session?.user?.id!==value?.user?.id){try{const selected=JSON.parse(sessionStorage.getItem('homehelp-selected-address')||'null');if(selected&&selected.owner!==value?.user?.id){for(const k of ['homehelp-selected-address','homehelp-zone','homehelp-pin','homehelp-estimate-pin','homehelp-estimate-city','homehelp-city-origin'])sessionStorage.removeItem(k);}}catch{}}sessionEpoch++;save(value);}
 
 // Never expose database errors, schema names, tokens, or network exception strings to UI.
 const safeMessages=new Map([
