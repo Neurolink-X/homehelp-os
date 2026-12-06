@@ -1,4 +1,5 @@
-import {read,workspace,getSession,workerOffer} from './api.js';
+import {read,workspace,getSession,workerOffer,operationsPlus} from './api.js';
+import {resolveServiceZone,validPin} from './location.js';
 import {skeleton} from './loading.js';
 import {catalog} from './catalog.js';
 const esc=v=>String(v??'').replace(/[&<>"']/g,x=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[x]));
@@ -40,4 +41,30 @@ export function offerPanel(el,onAccepted){
  list.onclick=async event=>{const btn=event.target.closest('[data-offer-action]');if(!btn||busy)return;busy=true;list.querySelectorAll('button').forEach(b=>b.disabled=true);let accepted=false;try{await workerOffer(btn.dataset.offerAction,btn.dataset.id);accepted=btn.dataset.offerAction==='accept';status.textContent=accepted?'Visit accepted.':'Offer declined. No penalty applied.';}catch(err){status.textContent=err.message;}finally{busy=false;}if(accepted){clearInterval(timer);onAccepted();}else refresh();};
  const tick=()=>{if(!el.isConnected){clearInterval(clock);return;}for(const node of el.querySelectorAll('[data-offer-deadline]')){const seconds=Math.max(0,Math.ceil((Date.parse(node.dataset.offerDeadline)-Date.now())/1000));node.textContent=seconds?Math.floor(seconds/60)+':'+String(seconds%60).padStart(2,'0')+' left':'Expired — refresh';if(!seconds)node.closest('article')?.querySelectorAll('button').forEach(b=>b.disabled=true);}};const clock=setInterval(tick,1000);
  refresh();timer=setInterval(refresh,15000);
+}
+
+export function useServiceAddress(address,zone){
+ if(!address?.id||!zone?.enabled||!validPin(zone.pincode)||!getSession()?.user?.id)return;
+ sessionStorage.setItem('homehelp-selected-address',JSON.stringify({owner:getSession().user.id,id:address.id,zone:zone.id}));
+ sessionStorage.setItem('homehelp-zone',zone.id);sessionStorage.setItem('homehelp-pin',zone.pincode);sessionStorage.setItem('homehelp-estimate-pin',zone.pincode);sessionStorage.setItem('homehelp-estimate-city',zone.city);sessionStorage.setItem('homehelp-city-origin','pin');
+}
+export async function accountSetup(el){
+ const owner=getSession()?.user?.id;if(!owner)return;
+ const [addresses,prefs,contact]=await Promise.all([read('customer_addresses','select=id,label,zone_id,address&user_id=eq.'+encodeURIComponent(owner)),read('customer_preferences','select=default_address_id,preferred_mode,preferred_minutes&user_id=eq.'+encodeURIComponent(owner)),operationsPlus('my_contact')]);
+ if(!el.isConnected||getSession()?.user?.id!==owner)return;
+ const p=prefs[0]||{},c=contact||{},hasPhone=/^[6-9][0-9]{9}$/.test(c.phone||''),selected=addresses.find(a=>a.id===p.default_address_id);
+ if(hasPhone&&addresses.length){el.remove();return;}
+ const name=c.full_name||getSession().user.user_metadata?.full_name||getSession().user.user_metadata?.name||'';
+ el.innerHTML='<h2>Set up your home</h2><p>Save your contact and service address once to see local prices and book faster.</p><button class="btn" id="setup-open" type="button">Add contact &amp; address</button> <button class="chip" type="button" id="setup-skip">Skip for now</button><form id="setup-form" hidden><label>Full name<input name="full_name" autocomplete="name" required minlength="2" maxlength="100" value="'+esc(name)+'"></label><label>Mobile number<input name="phone" type="tel" inputmode="numeric" autocomplete="tel-national" pattern="[6-9][0-9]{9}" maxlength="10" required value="'+esc(c.phone||'')+'"></label><label>PIN code<input name="pin" inputmode="numeric" autocomplete="postal-code" pattern="[1-9][0-9]{5}" maxlength="6" required value="'+esc(sessionStorage.getItem('homehelp-estimate-pin')||'')+'"></label><label>Full address<textarea name="address" autocomplete="street-address" minlength="10" maxlength="500" required placeholder="House or flat, street, locality">'+esc(selected?.address||c.address||'')+'</textarea></label><label>Save as<select name="label"><option>Home</option><option>Office</option><option>Other</option></select></label><button class="btn" type="submit">Save &amp; continue</button></form><p role="status" data-feedback></p>';
+ const form=el.querySelector('form');el.querySelector('#setup-open').onclick=()=>{form.hidden=false;el.querySelector('#setup-open').hidden=true;form.elements.full_name.focus();};el.querySelector('#setup-skip').onclick=()=>{sessionStorage.setItem('homehelp-setup-skipped:'+owner,'1');el.remove();};
+ form.onsubmit=async e=>{e.preventDefault();const b=form.querySelector('button');b.disabled=true;el.querySelector('#setup-skip').disabled=true;try{
+ const v=Object.fromEntries(new FormData(form)),zone=await resolveServiceZone(v.pin);if(getSession()?.user?.id!==owner)return;
+ await operationsPlus('save_contact',{full_name:v.full_name.trim(),phone:v.phone,address:v.address.trim()});
+ if(!zone){sessionStorage.setItem('homehelp-estimate-pin',v.pin);sessionStorage.removeItem('homehelp-zone');sessionStorage.removeItem('homehelp-pin');sessionStorage.removeItem('homehelp-selected-address');show(el,'Contact saved. Online booking is not open at this PIN yet. You can request availability.');if(!el.querySelector('[data-setup-assist]')){const a=document.createElement('a');a.dataset.setupAssist='1';a.className='btn outline';a.href='/support/?assist=1&pin='+encodeURIComponent(v.pin);a.textContent='Request availability';el.append(a);}return;}
+ const existing=addresses.find(a=>a.zone_id===zone.id&&a.address.trim()===v.address.trim());
+ const id=existing?.id||(await workspace('save_address',{id:'',label:v.label,zone_id:zone.id,address:v.address.trim()}))?.id;
+ if(!id)throw Error('Contact saved, but the saved address could not be confirmed. Open Addresses to check before retrying.');
+ await workspace('save_preferences',{id,mode:p.preferred_mode||'instant',minutes:p.preferred_minutes||60});
+ useServiceAddress({id},zone);sessionStorage.removeItem('homehelp-setup-skipped:'+owner);location.assign('/');
+ }catch(err){show(el,err.message);}finally{b.disabled=false;el.querySelector('#setup-skip').disabled=false;}};
 }
