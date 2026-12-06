@@ -8,13 +8,13 @@ alter table public.customer_addresses add constraint customer_address_location_c
  (city is not null and length(trim(city)) between 2 and 100 and pincode is not null and pincode ~ '^[1-9][0-9]{5}$') or (city is null and pincode is null and zone_id is not null)
 );
 -- Canonicalize legacy writes when an old client supplies a zone, not a PIN.
-create or replace function homehelp_private.address_location_from_zone() returns trigger language plpgsql set search_path='' as $
+create or replace function homehelp_private.address_location_from_zone() returns trigger language plpgsql set search_path='' as $$
 begin
  if new.zone_id is not null then
  select z.city,z.pincode into new.city,new.pincode from public.zones z where z.id=new.zone_id;
  end if;
  return new;
-end $;
+end $$;
 drop trigger if exists customer_address_location_from_zone on public.customer_addresses;
 create trigger customer_address_location_from_zone before insert or update of zone_id on public.customer_addresses for each row execute function homehelp_private.address_location_from_zone();
 revoke all on function homehelp_private.address_location_from_zone() from public,anon,authenticated;
