@@ -1501,6 +1501,22 @@ class Smoke(unittest.TestCase):
         self.assertIn("9876543210",page.locator("#checkout-contact-summary").inner_text())
         self.assertEqual(len(state["bookings"]),0)
 
+    def test_checkout_can_save_address_without_booking_coverage(self):
+        page,state=self.setup_page("customer",390)
+        state["addresses"]=[]
+        state["preferences"]=[]
+        state["no_zones"]=True
+        page.goto(self.url+"/book/")
+        page.locator("#checkout-pin").fill("208027")
+        page.locator("#check-booking-pin").click()
+        page.get_by_text("not taking online bookings",exact=False).wait_for()
+        page.locator("#booking textarea[name=address]").fill("Fictional QA checkout address")
+        page.locator("#save-visit-address").click()
+        page.get_by_text("Address saved for future visits.",exact=False).wait_for()
+        self.assertEqual(state["addresses"][0]["pincode"],"208027")
+        self.assertEqual(len(state["bookings"]),0)
+        self.assertTrue(page.locator("#submit").is_disabled())
+
     def test_address_book_without_active_service_zones(self):
         page,state=self.setup_page("customer",320)
         state["addresses"]=[]
