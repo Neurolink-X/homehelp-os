@@ -129,7 +129,7 @@ class Smoke(unittest.TestCase):
                 elif action=="professional_directory":
                     payload=[{"id":"w1","full_name":"QA Professional","email":"worker@example.com","phone":"9876543210","city":"QA City","status":"approved"}]
                 elif action=="my_contact":
-                    payload=state.get("contact",{})
+                    payload=state.get("contact",{"full_name":"QA Customer","phone":"9876543210","address":"Fictional QA address"})
                 elif action=="save_contact":
                     state["contact"]=data
                     payload={"ok":True}
@@ -212,10 +212,22 @@ class Smoke(unittest.TestCase):
                 if role=="catalog-qa" and not state.get("no_prices"): payload.append({"zone_id":"z1","service_slug":"custom-test","minutes":60,"price_paise":20000,"enabled":True})
             elif "/rest/v1/peak_prices" in url:
                 state["price_requests"].append(url)
+            elif "/rpc/homehelp_workspace" in url:
+                req=r.request.post_data_json
+                data=req.get("payload",{})
+                if req["action"]=="save_address":
+                    saved=dict(data,id=data.get("id") or "address-new")
+                    state.setdefault("addresses",[]).append(saved)
+                    payload={"ok":True,"id":saved["id"]}
+                elif req["action"]=="save_preferences":
+                    state["preferences"]=[{"default_address_id":data.get("id"),"preferred_mode":data["mode"],"preferred_minutes":int(data["minutes"])}]
+                    payload={"ok":True,"id":data.get("id")}
+                else:
+                    payload={"ok":True}
             elif "/rest/v1/customer_addresses" in url and role=="customer":
-                payload=[{"id":"address1","label":"Home","zone_id":"z1","address":"Fictional saved address for QA"}]
+                payload=state.get("addresses",[{"id":"address1","label":"Home","zone_id":"z1","address":"Fictional saved address for QA"}])
             elif "/rest/v1/customer_preferences" in url and role=="customer":
-                payload=[{"default_address_id":"address1","preferred_mode":"scheduled","preferred_minutes":60}]
+                payload=state.get("preferences",[{"default_address_id":"address1","preferred_mode":"scheduled","preferred_minutes":60}])
             elif "/rest/v1/public_service_ratings" in url: payload=state.get("service_ratings",[])
             elif "/rpc/homehelp_review_publication" in url:
                 payload=state.get("moderated_reviews",[])
@@ -555,7 +567,8 @@ class Smoke(unittest.TestCase):
         page.locator("#price").get_by_text("₹120.00",exact=False).wait_for()
         self.assertEqual(page.locator("#checkout-pin").input_value(),"999998")
         self.assertEqual(page.locator("#booking-zone").input_value(),"z1")
-        self.assertEqual(page.locator("#booking textarea[name=address]").input_value(),"")
+        page.locator("#booking textarea[name=address]").wait_for()
+        self.assertEqual(page.locator("#booking textarea[name=address]").input_value(),"Fictional saved address for QA")
         self.assertEqual(len(state["bookings"]),0)
 
     def test_optional_location_onboarding_and_required_booking(self):
@@ -1453,6 +1466,80 @@ class Smoke(unittest.TestCase):
         for route in ("/account/","/worker/","/admin/","/super-admin/","/book/","/cart/"):
             page.goto(self.url+route)
             self.assertIn("noindex",page.locator('meta[name="robots"]').get_attribute("content"))
+
+    def test_first_login_setup_saves_contact_default_address_and_reuses_checkout(self):
+        page,state=self.setup_page("customer",390)
+        state["addresses"]=[]
+        state["preferences"]=[]
+        state["contact"]={}
+        page.goto(self.url+"/account/")
+        page.get_by_role("button",name="Add contact & address").click()
+        form=page.locator("#setup-form")
+        form.locator("[name=full_name]").fill("QA New Customer")
+        form.locator("[name=phone]").fill("9876543210")
+        form.locator("[name=pin]").fill("999998")
+        form.locator("[name=address]").fill("Fictional first saved QA address")
+        form.get_by_role("button",name="Save & continue").click()
+        page.wait_for_url(self.url+"/")
+        self.assertEqual(state["contact"]["phone"],"9876543210")
+        self.assertEqual(state["preferences"][0]["default_address_id"],"address-new")
+        self.assertEqual(len(state["addresses"]),1)
+        page.goto(self.url+"/book/")
+        page.locator("#price").get_by_text("₹120.00",exact=False).wait_for()
+        page.wait_for_function("document.querySelector('#booking textarea[name=address]')?.value==='Fictional first saved QA address'")
+        page.locator("#checkout-contact-summary").wait_for()
+        self.assertIn("9876543210",page.locator("#checkout-contact-summary").inner_text())
+        self.assertEqual(len(state["bookings"]),0)
+
+    def test_customer_account_views_and_optional_forms(self):
+        page,state=self.setup_page("customer",320)
+        page.goto(self.url+"/account/")
+        page.get_by_text("No bookings yet",exact=True).wait_for()
+        self.assertEqual(page.locator("#address-form").count(),0)
+        self.assertEqual(page.locator("#preferences-form").count(),0)
+        self.assertEqual(page.locator("[data-contact]").count(),0)
+        nav=page.get_by_role("navigation",name="Your account")
+        nav.get_by_role("link",name="Addresses").click()
+        page.get_by_role("button",name="Add an address").wait_for()
+        self.assertFalse(page.locator("#address-form").is_visible())
+        page.get_by_role("button",name="Add an address").click()
+        self.assertTrue(page.locator("#address-form").is_visible())
+        page.locator("#cancel-address").click()
+        self.assertFalse(page.locator("#address-form").is_visible())
+        nav.get_by_role("link",name="Preferences").click()
+        page.locator("#preferences-form").wait_for()
+        self.assertEqual(page.locator("#address-form").count(),0)
+        self.assertIn("60 minutes",page.locator("#preferences-form select[name=minutes]").inner_text())
+        nav.get_by_role("link",name="Contact details").click()
+        page.locator("[data-contact]").wait_for()
+        self.assertEqual(page.locator("[data-contact] input[name=phone]").input_value(),"9876543210")
+        nav.get_by_role("link",name="Bookings").click()
+        page.get_by_text("No bookings yet",exact=True).wait_for()
+        self.assertTrue(page.evaluate("document.documentElement.scrollWidth<=innerWidth+1"))
+
+    def test_missing_contact_is_required_only_at_checkout(self):
+        page,state=self.setup_page("customer",390)
+        state["contact"]={}
+        page.goto(self.url+"/account/")
+        page.get_by_text("No bookings yet",exact=True).wait_for()
+        self.assertEqual(page.locator("input[name=contact_phone]").count(),0)
+        page.goto(self.url+"/book/")
+        page.locator("#checkout-contact").wait_for()
+        page.locator("#checkout-pin").fill("999998")
+        page.locator("#check-booking-pin").click()
+        page.locator("#price").get_by_text("₹120.00",exact=False).wait_for()
+        page.locator("#booking textarea[name=address]").fill("Fictional checkout address for QA")
+        page.get_by_text("Enter your name and 10-digit mobile number",exact=False).wait_for()
+        self.assertFalse(page.locator("#submit").is_enabled())
+        page.locator("[name=contact_name]").fill("QA New Customer")
+        page.locator("[name=contact_phone]").fill("9876543210")
+        self.assertTrue(page.locator("#submit").is_enabled())
+        page.on("dialog",lambda d:d.accept())
+        page.locator("#submit").click()
+        page.wait_for_url("**/account/?received=b1")
+        self.assertEqual(state["contact"]["phone"],"9876543210")
+        self.assertEqual(state["contact"]["address"],"Fictional checkout address for QA")
+        self.assertEqual(len(state["bookings"]),1)
 
     def test_customer_live_visit_confirmation(self):
         page,state=self.setup_page("customer",390)
