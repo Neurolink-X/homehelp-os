@@ -56,6 +56,7 @@ export function useServiceAddress(address,zone){
  if(!address?.id||!validPin(zone?.pincode)||!getSession()?.user?.id)return;
  sessionStorage.setItem('homehelp-selected-address',JSON.stringify({owner:getSession().user.id,id:address.id,zone:zone.zone_id??null}));
  sessionStorage.setItem('homehelp-estimate-pin',zone.pincode);sessionStorage.setItem('homehelp-estimate-city',zone.city||'');sessionStorage.setItem('homehelp-city-origin','pin');
+ const header=document.querySelector('#app-location-label');if(header)header.textContent=[zone.city,zone.pincode].filter(Boolean).join(' · ');
  if(zone.enabled&&zone.zone_id){sessionStorage.setItem('homehelp-zone',zone.zone_id);sessionStorage.setItem('homehelp-pin',zone.pincode);}else{sessionStorage.removeItem('homehelp-zone');sessionStorage.removeItem('homehelp-pin');}
 }
 export async function accountSetup(el){
