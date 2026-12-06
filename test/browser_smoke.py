@@ -129,7 +129,7 @@ class Smoke(unittest.TestCase):
                 elif action=="professional_directory":
                     payload=[{"id":"w1","full_name":"QA Professional","email":"worker@example.com","phone":"9876543210","city":"QA City","status":"approved"}]
                 elif action=="my_contact":
-                    payload=state.get("contact",{})
+                    payload=state.get("contact",{"full_name":"QA Customer","phone":"9876543210","address":"Fictional QA address"})
                 elif action=="save_contact":
                     state["contact"]=data
                     payload={"ok":True}
@@ -1453,6 +1453,56 @@ class Smoke(unittest.TestCase):
         for route in ("/account/","/worker/","/admin/","/super-admin/","/book/","/cart/"):
             page.goto(self.url+route)
             self.assertIn("noindex",page.locator('meta[name="robots"]').get_attribute("content"))
+
+    def test_customer_account_views_and_optional_forms(self):
+        page,state=self.setup_page("customer",320)
+        page.goto(self.url+"/account/")
+        page.get_by_text("No bookings yet",exact=True).wait_for()
+        self.assertEqual(page.locator("#address-form").count(),0)
+        self.assertEqual(page.locator("#preferences-form").count(),0)
+        self.assertEqual(page.locator("[data-contact]").count(),0)
+        nav=page.get_by_role("navigation",name="Your account")
+        nav.get_by_role("link",name="Addresses").click()
+        page.get_by_role("button",name="Add an address").wait_for()
+        self.assertFalse(page.locator("#address-form").is_visible())
+        page.get_by_role("button",name="Add an address").click()
+        self.assertTrue(page.locator("#address-form").is_visible())
+        page.locator("#cancel-address").click()
+        self.assertFalse(page.locator("#address-form").is_visible())
+        nav.get_by_role("link",name="Preferences").click()
+        page.locator("#preferences-form").wait_for()
+        self.assertEqual(page.locator("#address-form").count(),0)
+        self.assertIn("60 minutes",page.locator("#preferences-form select[name=minutes]").inner_text())
+        nav.get_by_role("link",name="Contact details").click()
+        page.locator("[data-contact]").wait_for()
+        self.assertEqual(page.locator("[data-contact] input[name=phone]").input_value(),"9876543210")
+        nav.get_by_role("link",name="Bookings").click()
+        page.get_by_text("No bookings yet",exact=True).wait_for()
+        self.assertTrue(page.evaluate("document.documentElement.scrollWidth<=innerWidth+1"))
+
+    def test_missing_contact_is_required_only_at_checkout(self):
+        page,state=self.setup_page("customer",390)
+        state["contact"]={}
+        page.goto(self.url+"/account/")
+        page.get_by_text("No bookings yet",exact=True).wait_for()
+        self.assertEqual(page.locator("input[name=contact_phone]").count(),0)
+        page.goto(self.url+"/book/")
+        page.locator("#checkout-contact").wait_for()
+        page.locator("#checkout-pin").fill("999998")
+        page.locator("#check-booking-pin").click()
+        page.locator("#price").get_by_text("₹120.00",exact=False).wait_for()
+        page.locator("#booking textarea[name=address]").fill("Fictional checkout address for QA")
+        page.get_by_text("Enter your name and 10-digit mobile number",exact=False).wait_for()
+        self.assertFalse(page.locator("#submit").is_enabled())
+        page.locator("[name=contact_name]").fill("QA New Customer")
+        page.locator("[name=contact_phone]").fill("9876543210")
+        self.assertTrue(page.locator("#submit").is_enabled())
+        page.on("dialog",lambda d:d.accept())
+        page.locator("#submit").click()
+        page.wait_for_url("**/account/?received=b1")
+        self.assertEqual(state["contact"]["phone"],"9876543210")
+        self.assertEqual(state["contact"]["address"],"Fictional checkout address for QA")
+        self.assertEqual(len(state["bookings"]),1)
 
     def test_customer_live_visit_confirmation(self):
         page,state=self.setup_page("customer",390)
